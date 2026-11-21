@@ -1,15 +1,17 @@
 'use client';
 
+import { HelpField, HelpTip } from '@/components/AdminHelp';
+import { routeHelp } from '@/lib/navigation-help';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { RefreshCw, Trash2 } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
 import { requireMapEditorAccess, mapWriteError } from '@/lib/map-permissions';
-import { saveRouteWithFirstStep, type FirstStep } from '@/lib/save-route';
+import { directions, estimateRouteMeters, firstStep, hapticLabels } from '@/lib/route-guidance';
+import { saveRouteWithFirstStep } from '@/lib/save-route';
 import { deleteRoute, routeWriteError, setRouteStatus } from '@/lib/route-editor';
 import RouteEditDialog from '@/components/RouteEditDialog';
 import {
   DirectionType,
-  HapticPatternType,
   NavigationPoint,
   Route,
   RouteStep,
@@ -25,8 +27,7 @@ type RouteForm = {
   route_type: RouteType;
   distance_meters: string;
   estimated_minutes: string;
-  direction: DirectionType;
-  haptic_pattern: HapticPatternType;
+  direction: DirectionType | '';
   instruction_ar: string;
   instruction_en: string;
   has_stairs: boolean;
@@ -43,8 +44,7 @@ const EMPTY_FORM: RouteForm = {
   route_type: 'safe_accessible',
   distance_meters: '',
   estimated_minutes: '',
-  direction: 'straight',
-  haptic_pattern: 'continue',
+  direction: '',
   instruction_ar: '',
   instruction_en: '',
   has_stairs: false,
@@ -52,17 +52,6 @@ const EMPTY_FORM: RouteForm = {
   wheelchair_accessible: true,
   visually_impaired_friendly: true,
 };
-
-function getDistance(lat1: number, lon1: number, lat2: number, lon2: number) {
-  const earthRadius = 6371e3;
-  const phi1 = lat1 * Math.PI / 180;
-  const phi2 = lat2 * Math.PI / 180;
-  const deltaPhi = (lat2 - lat1) * Math.PI / 180;
-  const deltaLambda = (lon2 - lon1) * Math.PI / 180;
-  const a = Math.sin(deltaPhi / 2) ** 2 +
-    Math.cos(phi1) * Math.cos(phi2) * Math.sin(deltaLambda / 2) ** 2;
-  return Math.round(earthRadius * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a)));
-}
 
 const routeTypeLabel: Record<RouteType, string> = {
   fastest: 'الأسرع',
@@ -138,37 +127,30 @@ export default function RoutesPage() {
 
   const getPointName = (id: string) => pointsById[id]?.name_ar || 'نقطة غير معروفة';
 
-  const buildRouteDistance = () => {
-    if (form.distance_meters) return Math.round(Number(form.distance_meters));
-
-    const start = pointsById[form.start_point_id];
-    const end = pointsById[form.end_point_id];
-    if (start?.latitude && start.longitude && end?.latitude && end.longitude) {
-      return getDistance(start.latitude, start.longitude, end.latitude, end.longitude);
-    }
-
-    return 1;
-  };
-
   const handleAddRoute = async (event: React.FormEvent) => {
     event.preventDefault();
     if (busy.current || loading) return;
     if (!form.start_point_id || !form.end_point_id || form.start_point_id === form.end_point_id) {
-      alert('يرجى اختيار نقطتي بداية ونهاية مختلفتين.');
+      setError('يرجى اختيار نقطتي بداية ونهاية مختلفتين.');
       return;
     }
 
     busy.current = true;
     setSaving(true); setError(null); setMessage(null);
     try {
-      await requireMapEditorAccess(supabase);
       const start = pointsById[form.start_point_id];
       const end = pointsById[form.end_point_id];
-      const distance = buildRouteDistance();
+      if (!start?.is_active || !end?.is_active) throw new Error('اختر نقطتين مفعّلتين.');
+      const distance = form.distance_meters ? Number(form.distance_meters) : estimateRouteMeters(start, end);
+      if (distance == null || !Number.isFinite(distance) || distance <= 0) throw new Error('أدخل مسافة المسار بالمتر. تعذر حسابها من إحداثيات النقطتين.');
+      if (!form.direction) throw new Error('اختر اتجاه الخطوة الأولى.');
       const estimatedMinutes = form.estimated_minutes
         ? Number(form.estimated_minutes)
         : Math.max(1, Math.round(distance / 84));
 
+      if (!Number.isInteger(estimatedMinutes) || estimatedMinutes < 1) throw new Error('أدخل زمن المسار بالدقائق الكاملة.');
+      await requireMapEditorAccess(supabase);
+      const hasStairs = form.has_stairs || form.direction.startsWith('stairs_');
       const routePayload = {
         start_point_id: form.start_point_id,
         end_point_id: form.end_point_id,
@@ -177,20 +159,16 @@ export default function RoutesPage() {
         route_type: form.route_type,
         distance_meters: distance,
         estimated_minutes: estimatedMinutes,
-        has_stairs: form.has_stairs,
+        has_stairs: hasStairs,
         has_ramp: form.has_ramp,
         wheelchair_accessible: form.wheelchair_accessible,
         visually_impaired_friendly: form.visually_impaired_friendly,
         status: 'active' as RouteStatus,
       };
 
-      const stepPayload: FirstStep = {
-        instruction_ar: form.instruction_ar || `توجه من ${start?.name_ar || 'نقطة البداية'} إلى ${end?.name_ar || 'نقطة النهاية'} لمسافة ${distance} متر.`,
-        instruction_en: form.instruction_en || `Proceed from ${start?.name_en || 'start'} to ${end?.name_en || 'destination'} for ${distance} meters.`,
-        direction: form.direction,
-        haptic_pattern: form.haptic_pattern,
-        warning_level: form.has_stairs ? 'caution' : 'none',
-      };
+      const stepPayload = firstStep(form.direction, end, distance, hasStairs);
+      if (form.instruction_ar.trim()) stepPayload.instruction_ar = form.instruction_ar.trim();
+      if (form.instruction_en.trim()) stepPayload.instruction_en = form.instruction_en.trim();
 
       const routeData = await saveRouteWithFirstStep(supabase, routePayload, stepPayload);
 
@@ -259,6 +237,7 @@ export default function RoutesPage() {
           >
             {showAddForm ? 'إلغاء الإضافة' : 'إضافة مسار جديد'}
           </button>
+          <HelpTip title="إضافة مسار" text="ابدأ بنقطتين مفعّلتين وسجّل اتجاه الخطوة الأولى ومسافتها. افتح المسار المحفوظ من «تعديل» لإضافة الخطوات اللازمة لبقية الانعطافات." />
         </div>
       </div>
 
@@ -269,8 +248,8 @@ export default function RoutesPage() {
         <form onSubmit={handleAddRoute} className="bg-white p-6 rounded-2xl shadow-sm border border-slate-200 grid grid-cols-1 lg:grid-cols-4 gap-4">
           <fieldset disabled={saving || loading} className="contents">
           <div>
-            <label className="block text-xs font-bold text-slate-500 mb-1.5">نقطة البداية</label>
-            <select
+            <HelpField htmlFor="route-start_point_id" className="block text-xs font-bold text-slate-500 mb-1.5" label="نقطة البداية" help={routeHelp.start_point_id} />
+            <select id="route-start_point_id"
               required
               value={form.start_point_id}
               onChange={e => setForm({ ...form, start_point_id: e.target.value })}
@@ -282,8 +261,8 @@ export default function RoutesPage() {
           </div>
 
           <div>
-            <label className="block text-xs font-bold text-slate-500 mb-1.5">نقطة النهاية</label>
-            <select
+            <HelpField htmlFor="route-end_point_id" className="block text-xs font-bold text-slate-500 mb-1.5" label="نقطة النهاية" help={routeHelp.end_point_id} />
+            <select id="route-end_point_id"
               required
               value={form.end_point_id}
               onChange={e => setForm({ ...form, end_point_id: e.target.value })}
@@ -295,8 +274,8 @@ export default function RoutesPage() {
           </div>
 
           <div>
-            <label className="block text-xs font-bold text-slate-500 mb-1.5">نوع المسار</label>
-            <select
+            <HelpField htmlFor="route-route_type" className="block text-xs font-bold text-slate-500 mb-1.5" label="نوع المسار" help={routeHelp.route_type} />
+            <select id="route-route_type"
               value={form.route_type}
               onChange={e => setForm({ ...form, route_type: e.target.value as RouteType })}
               className="w-full bg-slate-50 border border-slate-200 rounded-xl px-4 py-2.5 text-sm focus:outline-none focus:border-sky-500"
@@ -309,27 +288,20 @@ export default function RoutesPage() {
           </div>
 
           <div>
-            <label className="block text-xs font-bold text-slate-500 mb-1.5">الاتجاه</label>
-            <select
+            <HelpField htmlFor="route-direction" className="block text-xs font-bold text-slate-500 mb-1.5" label="الاتجاه" help={routeHelp.direction} />
+            <select id="route-direction"
               value={form.direction}
               onChange={e => setForm({ ...form, direction: e.target.value as DirectionType })}
               className="w-full bg-slate-50 border border-slate-200 rounded-xl px-4 py-2.5 text-sm focus:outline-none focus:border-sky-500"
             >
-              <option value="straight">للأمام</option>
-              <option value="left">يسار</option>
-              <option value="right">يمين</option>
-              <option value="slight_left">يسار بسيط</option>
-              <option value="slight_right">يمين بسيط</option>
-              <option value="elevator_up">مصعد للأعلى</option>
-              <option value="elevator_down">مصعد للأسفل</option>
-              <option value="stairs_up">درج للأعلى</option>
-              <option value="stairs_down">درج للأسفل</option>
+              <option value="">اختر اتجاه الخطوة الأولى</option>
+              {Object.entries(directions).map(([value, [label]]) => <option key={value} value={value}>{label}</option>)}
             </select>
           </div>
 
           <div>
-            <label className="block text-xs font-bold text-slate-500 mb-1.5">اسم المسار بالعربية</label>
-            <input
+            <HelpField htmlFor="route-name_ar" className="block text-xs font-bold text-slate-500 mb-1.5" label="اسم المسار بالعربية" help={routeHelp.name} />
+            <input id="route-name_ar"
               value={form.name_ar}
               onChange={e => setForm({ ...form, name_ar: e.target.value })}
               className="w-full bg-slate-50 border border-slate-200 rounded-xl px-4 py-2.5 text-sm focus:outline-none focus:border-sky-500"
@@ -338,8 +310,8 @@ export default function RoutesPage() {
           </div>
 
           <div>
-            <label className="block text-xs font-bold text-slate-500 mb-1.5">اسم المسار بالإنجليزية</label>
-            <input
+            <HelpField htmlFor="route-name_en" className="block text-xs font-bold text-slate-500 mb-1.5" label="اسم المسار بالإنجليزية" help={routeHelp.name} />
+            <input id="route-name_en"
               value={form.name_en}
               onChange={e => setForm({ ...form, name_en: e.target.value })}
               className="w-full bg-slate-50 border border-slate-200 rounded-xl px-4 py-2.5 text-sm focus:outline-none focus:border-sky-500"
@@ -348,23 +320,23 @@ export default function RoutesPage() {
           </div>
 
           <div>
-            <label className="block text-xs font-bold text-slate-500 mb-1.5">المسافة بالمتر</label>
-            <input
+            <HelpField htmlFor="route-distance_meters" className="block text-xs font-bold text-slate-500 mb-1.5" label="المسافة بالمتر" help={routeHelp.distance_meters} />
+            <input id="route-distance_meters"
               type="number"
-              min="1"
+              min="0" step="any"
               value={form.distance_meters}
               onChange={e => setForm({ ...form, distance_meters: e.target.value })}
               className="w-full bg-slate-50 border border-slate-200 rounded-xl px-4 py-2.5 text-sm focus:outline-none focus:border-sky-500"
-              placeholder="تحسب تلقائياً"
+              placeholder="تحسب من الإحداثيات إن توفرت"
             />
           </div>
 
           <div>
-            <label className="block text-xs font-bold text-slate-500 mb-1.5">الزمن بالدقائق</label>
-            <input
+            <HelpField htmlFor="route-estimated_minutes" className="block text-xs font-bold text-slate-500 mb-1.5" label="الزمن بالدقائق" help={routeHelp.estimated_minutes} />
+            <input id="route-estimated_minutes"
               type="number"
               min="1"
-              step="0.5"
+              step="1"
               value={form.estimated_minutes}
               onChange={e => setForm({ ...form, estimated_minutes: e.target.value })}
               className="w-full bg-slate-50 border border-slate-200 rounded-xl px-4 py-2.5 text-sm focus:outline-none focus:border-sky-500"
@@ -373,8 +345,8 @@ export default function RoutesPage() {
           </div>
 
           <div className="lg:col-span-2">
-            <label className="block text-xs font-bold text-slate-500 mb-1.5">تعليمات الخطوة بالعربية</label>
-            <textarea
+            <HelpField htmlFor="route-instruction_ar" className="block text-xs font-bold text-slate-500 mb-1.5" label="تعليمات الخطوة بالعربية" help={routeHelp.instruction} />
+            <textarea id="route-instruction_ar"
               value={form.instruction_ar}
               onChange={e => setForm({ ...form, instruction_ar: e.target.value })}
               rows={2}
@@ -384,8 +356,8 @@ export default function RoutesPage() {
           </div>
 
           <div className="lg:col-span-2">
-            <label className="block text-xs font-bold text-slate-500 mb-1.5">تعليمات الخطوة بالإنجليزية</label>
-            <textarea
+            <HelpField htmlFor="route-instruction_en" className="block text-xs font-bold text-slate-500 mb-1.5" label="تعليمات الخطوة بالإنجليزية" help={routeHelp.instruction} />
+            <textarea id="route-instruction_en"
               value={form.instruction_en}
               onChange={e => setForm({ ...form, instruction_en: e.target.value })}
               rows={2}
@@ -395,22 +367,22 @@ export default function RoutesPage() {
           </div>
 
           <div className="lg:col-span-3 flex flex-wrap gap-4 items-center text-sm font-semibold text-slate-700">
-            <label className="flex items-center gap-2">
+            <span className="inline-flex items-center gap-1"><label className="flex items-center gap-2">
               <input type="checkbox" checked={form.has_stairs} onChange={e => setForm({ ...form, has_stairs: e.target.checked })} />
               يحتوي على سلالم
-            </label>
-            <label className="flex items-center gap-2">
+            </label><HelpTip title="السلالم" text={routeHelp.has_stairs} /></span>
+            <span className="inline-flex items-center gap-1"><label className="flex items-center gap-2">
               <input type="checkbox" checked={form.has_ramp} onChange={e => setForm({ ...form, has_ramp: e.target.checked })} />
               يحتوي على منحدر
-            </label>
-            <label className="flex items-center gap-2">
+            </label><HelpTip title="المنحدر" text={routeHelp.has_ramp} /></span>
+            <span className="inline-flex items-center gap-1"><label className="flex items-center gap-2">
               <input type="checkbox" checked={form.wheelchair_accessible} onChange={e => setForm({ ...form, wheelchair_accessible: e.target.checked })} />
               مناسب للكراسي المتحركة
-            </label>
-            <label className="flex items-center gap-2">
+            </label><HelpTip title="إتاحة الكرسي المتحرك" text={routeHelp.wheelchair_accessible} /></span>
+            <span className="inline-flex items-center gap-1"><label className="flex items-center gap-2">
               <input type="checkbox" checked={form.visually_impaired_friendly} onChange={e => setForm({ ...form, visually_impaired_friendly: e.target.checked })} />
               مناسب للمكفوفين
-            </label>
+            </label><HelpTip title="الإرشاد للمكفوفين" text={routeHelp.visually_impaired_friendly} /></span>
           </div>
 
           <button
@@ -465,7 +437,7 @@ export default function RoutesPage() {
                       </div>
 
                       <div className="rounded-xl bg-slate-50 p-3">
-                        <label className="text-xs font-bold text-slate-500 block mb-1">الحالة</label>
+                        <label className="text-xs font-bold text-slate-500 block mb-1">الحالة</label> <HelpTip title="حالة المسار" text={routeHelp.status} />
                         <select
                           disabled={saving || loading}
                           aria-label={`حالة ${route.name_ar || route.id}`}
@@ -499,8 +471,8 @@ export default function RoutesPage() {
                     <th className="p-4">النقاط</th>
                     <th className="p-4">التصنيف</th>
                     <th className="p-4">المسافة</th>
-                    <th className="p-4">الحالة</th>
-                    <th className="p-4">الإجراءات</th>
+                    <th className="p-4">الحالة <HelpTip title="حالة المسار" text={routeHelp.status} /></th>
+                    <th className="p-4">الإجراءات <HelpTip title="إجراءات المسار" text="يفتح «تعديل» بيانات المسار وخطواته. يحذف «حذف» المسار وخطواته وسجلات الرحلات المرتبطة به بعد التأكيد." /></th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100 text-sm">
@@ -562,7 +534,7 @@ export default function RoutesPage() {
         </div>
 
         <div className="bg-white p-6 rounded-2xl shadow-sm border border-slate-200 h-fit">
-          <h4 className="text-base font-bold text-slate-800 mb-6">الخطوات التفصيلية</h4>
+          <h4 className="text-base font-bold text-slate-800 mb-6">الخطوات التفصيلية <HelpTip title="الخطوات التفصيلية" text={routeHelp.steps} /></h4>
           {selectedRouteSteps.length > 0 ? (
             <div className="space-y-4">
               {selectedRouteSteps.map(step => (
@@ -571,7 +543,7 @@ export default function RoutesPage() {
                     <span className="w-8 h-8 rounded-full bg-sky-600 text-white font-bold flex items-center justify-center">
                       {step.step_order}
                     </span>
-                    <span className="text-xs text-slate-500 font-mono">{step.direction} / {step.haptic_pattern}</span>
+                    <span className="text-xs text-slate-600">{directions[step.direction]?.[0] ?? 'اتجاه غير محدد'} · الاهتزاز {hapticLabels[step.haptic_pattern] ?? 'غير محدد'}</span>
                   </div>
                   <p className="text-sm font-bold text-slate-800 leading-6">{step.instruction_ar}</p>
                   <p className="text-xs text-slate-500 mt-2">{step.distance_meters} متر</p>

@@ -1,7 +1,9 @@
 import React, { useEffect, useState } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { Platform, StyleSheet, View } from 'react-native';
+import { AppText as Text } from '../src/components/Typography';
 import { useRouter } from 'expo-router';
 import { useNavigationStore } from '../src/store/useNavigationStore';
+import NavigationService from '../src/services/NavigationService';
 import VoiceService from '../src/services/VoiceService';
 import HapticsService from '../src/services/HapticsService';
 import * as Location from 'expo-location';
@@ -23,6 +25,7 @@ function directionCode(direction: string) {
   if (direction === 'stairs_down') return 'STDN';
   if (direction === 'elevator_up') return 'ELUP';
   if (direction === 'elevator_down') return 'ELDN';
+  if (direction === 'u_turn') return 'UTURN';
   return 'FWD';
 }
 
@@ -46,34 +49,27 @@ export default function NavigationScreen() {
   const theme = getInterfaceTheme(isHighContrast);
   const [location, setLocation] = useState<Location.LocationObject | null>(null);
   const [mapError, setMapError] = useState<string>('');
-  const [isMapReady, setIsMapReady] = useState(false);
 
   useEffect(() => {
-    let locationSubscription: Location.LocationSubscription | null = null;
-
-    const startTracking = async () => {
+    if (!isGuiding || Platform.OS === 'web') return;
+    let active = true;
+    let subscription: Location.LocationSubscription | undefined;
+    setMapError('');
+    const track = async () => {
       const { status } = await Location.requestForegroundPermissionsAsync();
+      if (!active) return;
       if (status !== 'granted') {
-        setMapError(language === 'ar' ? 'صلاحية الموقع مطلوبة' : 'Location permission needed');
+        setMapError(language === 'ar' ? 'صلاحية الموقع مطلوبة لعرض موضعك.' : 'Location permission is needed to show your position.');
         return;
       }
-
-      locationSubscription = await Location.watchPositionAsync(
-        {
-          accuracy: Location.Accuracy.High,
-          timeInterval: 2000,
-          distanceInterval: 1,
-        },
-        newLocation => setLocation(newLocation)
-      );
+      subscription = await Location.watchPositionAsync({
+        accuracy: Location.Accuracy.High, timeInterval: 2000, distanceInterval: 1,
+      }, position => { if (active) setLocation(position); });
+      if (!active) subscription.remove();
     };
-
-    if (isGuiding) startTracking();
-
-    return () => {
-      if (locationSubscription) locationSubscription.remove();
-    };
-  }, [isGuiding, currentStepIndex, language]);
+    track().catch(() => { if (active) setMapError(language === 'ar' ? 'تعذر تحديد موقعك الحالي.' : 'Could not locate your position.'); });
+    return () => { active = false; subscription?.remove(); };
+  }, [isGuiding, language]);
 
   const handleCancel = () => {
     HapticsService.trigger('continue');
@@ -84,7 +80,8 @@ export default function NavigationScreen() {
 
   const handleRepeat = () => {
     HapticsService.trigger('continue');
-    VoiceService.repeatLastInstruction();
+    const step = routeSteps[currentStepIndex];
+    if (step) void NavigationService.speakStep(step, language === 'ar');
   };
 
   const handleSOS = () => {
@@ -93,15 +90,17 @@ export default function NavigationScreen() {
   };
 
   if (!isGuiding || !activeRoute || routeSteps.length === 0 || !destinationPoint) {
+    const arrived = !isGuiding && !routeError && destinationPoint && activeRoute && routeSteps.length > 0 && currentStepIndex === routeSteps.length - 1;
     return (
       <View style={[styles.centerContainer, { backgroundColor: theme.background }]}>
         <Text style={[styles.errorText, { color: theme.text }]}>
-          {routeError || (language === 'ar' ? 'لا توجد رحلة نشطة حالياً.' : 'No active navigation session.')}
+          {arrived ? (language === 'ar' ? `وصلت إلى ${destinationPoint.name_ar}.` : `You have arrived at ${destinationPoint.name_en}.`)
+            : routeError || (language === 'ar' ? 'لا توجد رحلة نشطة حالياً.' : 'No active navigation session.')}
         </Text>
         <PrimaryButton
           theme={theme}
           title={language === 'ar' ? 'الرجوع للرئيسية' : 'Go to home'}
-          onPress={() => router.replace('/home')}
+          onPress={() => { stopNavigation(); router.replace('/home'); }}
           accessibilityLabel={language === 'ar' ? 'الرجوع إلى الرئيسية' : 'Go to home'}
         />
       </View>
@@ -152,11 +151,10 @@ export default function NavigationScreen() {
         />
       </View>
 
-      <View style={[styles.mapContainer, { borderColor: mapError ? theme.danger : theme.borderSoft }]}>
+      <View style={[styles.mapContainer, Platform.OS === 'web' && { height: 'auto' }, { borderColor: mapError ? theme.danger : theme.borderSoft }]}>
         <MapWrapper
           location={location}
-          isMapReady={isMapReady}
-          setIsMapReady={setIsMapReady}
+          destination={destinationPoint}
         />
       </View>
       {mapError ? <Text style={[styles.mapError, { color: theme.warning }]}>{mapError}</Text> : null}
@@ -173,11 +171,8 @@ export default function NavigationScreen() {
         <PrimaryButton
           theme={theme}
           title={language === 'ar' ? 'وصلت للطابق الجديد' : 'Arrived at new floor'}
-          onPress={() => {
-            HapticsService.trigger('continue');
-            VoiceService.speak(language === 'ar' ? 'تم تأكيد وصولك للطابق الجديد. لنكمل المسار.' : 'Floor transition confirmed. Continuing route.');
-            setTimeout(() => nextStep(), 1600);
-          }}
+          onPress={nextStep}
+          disabled={isCheckingRoute}
           accessibilityLabel={language === 'ar' ? 'تأكيد الوصول للطابق الجديد' : 'Confirm arrival at new floor'}
         />
       ) : (
@@ -198,7 +193,7 @@ export default function NavigationScreen() {
               title={currentStepIndex === routeSteps.length - 1 ? (language === 'ar' ? 'وصلت' : 'Arrived') : (language === 'ar' ? 'التالي' : 'Next')}
               onPress={nextStep}
               disabled={isCheckingRoute}
-              accessibilityLabel={language === 'ar' ? 'الخطوة التالية' : 'Next step'}
+              accessibilityLabel={currentStepIndex === routeSteps.length - 1 ? (language === 'ar' ? 'تأكيد الوصول إلى الوجهة' : 'Confirm arrival at destination') : (language === 'ar' ? 'الخطوة التالية' : 'Next step')}
             />
           </View>
         </View>

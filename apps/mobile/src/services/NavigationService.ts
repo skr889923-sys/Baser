@@ -1,8 +1,8 @@
-import { NavigationPoint, Route, RouteStep, RouteType } from '@baser/types';
+import { NavigationPoint, RouteStep, RouteType } from '@baser/types';
 import SupabaseService from './SupabaseService';
 import VoiceService from './VoiceService';
 import HapticsService from './HapticsService';
-import { selectBestRoute } from '@baser/navigation';
+import { rankedRoutes, canStartNavigation } from '@baser/navigation';
 
 class NavigationService {
   // Helper to calculate geospatial distance in meters using the Haversine formula
@@ -66,15 +66,16 @@ class NavigationService {
     return nearestPoint;
   }
 
-  // Graph Fallback: using Supabase real points
-  public async getRoutesToDestination(startPointId: string, destinationPointId: string): Promise<Route[]> {
-    const routes = await SupabaseService.getRoutes();
-    return routes.filter(r => r.start_point_id === startPointId && r.end_point_id === destinationPointId);
-  }
-
-  // Selects the best route based on user preference
-  public selectBestRoute(routes: Route[], preference: RouteType): Route | null {
-    return selectBestRoute(routes, preference);
+  public async findGuidance(start: string, end: string, preference: RouteType, points: NavigationPoint[]) {
+    const active = new Set(points.filter(point => point.is_active).map(point => point.id));
+    const routes = rankedRoutes(await SupabaseService.getRoutes(start, end), preference);
+    for (const route of routes) {
+      const steps = await SupabaseService.getRouteSteps(route.id);
+      if (canStartNavigation(route, steps, preference) && steps.every(step => active.has(step.from_point_id) && active.has(step.to_point_id))) {
+        return { route, steps };
+      }
+    }
+    return null;
   }
 
   // Speak the step direction and text
@@ -83,8 +84,8 @@ class NavigationService {
     
     if (step.direction === 'elevator_up' || step.direction === 'elevator_down') {
       text += isAr 
-        ? " - انتبه، أبواب المصعد تفتح. يرجى ركوب المصعد، وعند خروجك في الطابق المطلوب اضغط على زر تأكيد الوصول في الشاشة." 
-        : " - Attention, elevator doors opening. Please enter, and press the confirm arrival button on your screen when you exit at the desired floor.";
+        ? " - تحقّق من وصول المصعد وفتح أبوابه قبل الدخول. بعد الخروج في الطابق المطلوب، أكّد الوصول."
+        : " - Check that the elevator has arrived and its doors are open before entering. Confirm arrival after exiting on the required floor.";
     } else if (step.direction === 'stairs_up' || step.direction === 'stairs_down') {
       text += isAr
         ? " - يرجى الحذر أثناء استخدام السلالم. واضغط على زر تأكيد الوصول عند بلوغ الطابق الجديد."

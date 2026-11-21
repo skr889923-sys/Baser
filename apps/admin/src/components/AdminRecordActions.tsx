@@ -1,4 +1,5 @@
 'use client';
+import { HelpTip, HelpField } from '@/components/AdminHelp';
 import React, { useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { supabase } from '@/lib/supabase';
@@ -55,6 +56,7 @@ export default function AdminRecordActions({ table, record, label, fields = [], 
     {fields.length > 0 && <button type="button" disabled={disabled || saving} onClick={open} aria-label={`تعديل ${label}`} className="min-h-11 rounded-lg border border-sky-200 px-3 py-2 font-semibold text-sky-800 disabled:opacity-50">تعديل</button>}
     <button type="button" disabled={disabled || saving || (table === 'profiles' && userId === row.id)} aria-label={`حذف ${label}`} className="min-h-11 rounded-lg border border-red-200 px-3 py-2 font-semibold text-red-700 disabled:opacity-50"
       onClick={() => { if (window.confirm(`حذف «${label}» نهائيًا؟ ${deleteNotice} لا يمكن التراجع عن الحذف.`)) void perform(null); }}>حذف</button>
+    <HelpTip title={`أثر حذف ${label}`} text={deleteNotice} />
     {!editing && error && <p role="alert" className="w-full rounded-lg bg-red-50 p-2 text-red-800">{error}</p>}
     {message && <p role="status" className="w-full text-emerald-800">{message}</p>}
     {editing && createPortal(<div className="fixed inset-0 z-[2000] flex items-center justify-center bg-slate-950/50 p-4" dir="rtl">
@@ -62,11 +64,15 @@ export default function AdminRecordActions({ table, record, label, fields = [], 
         <h2 className="mb-5 text-xl font-bold">تعديل {label}</h2>
         {error && <p role="alert" className="mb-4 rounded-lg bg-red-50 p-3 text-red-800">{error}</p>}
         <form onSubmit={submit}><fieldset disabled={saving} className="space-y-4">
-          {fields.map(field => <label key={field.key} className="block text-sm font-semibold">{field.label}{field.required ? ' *' : ''}
-            {field.type === 'select' ? <select className={inputClass} value={draft[field.key]} required={field.required} onChange={event => setDraft(current => ({ ...current, [field.key]: event.target.value }))}>{!field.required && <option value="">غير محدد</option>}{field.options?.map(([value,text]) => <option key={value} value={value}>{text}</option>)}</select>
+          {fields.map(field => {
+            const caption = field.label + (field.required ? ' *' : '');
+            const input = field.type === 'select' ? <select className={inputClass} value={draft[field.key]} required={field.required} onChange={event => setDraft(current => ({ ...current, [field.key]: event.target.value }))}>{!field.required && <option value="">غير محدد</option>}{field.options?.map(([value,text]) => <option key={value} value={value}>{text}</option>)}</select>
               : field.type === 'textarea' ? <textarea rows={3} className={inputClass} value={draft[field.key]} required={field.required} onChange={event => setDraft(current => ({ ...current, [field.key]: event.target.value }))}/>
-                : <input autoFocus={field === fields[0]} type={field.type === 'number' ? 'number' : 'text'} step="any" className={inputClass} value={draft[field.key]} required={field.required} onChange={event => setDraft(current => ({ ...current, [field.key]: event.target.value }))}/>}
-          </label>)}
+                : <input autoFocus={field === fields[0]} type={field.type === 'number' ? 'number' : 'text'} step="any" className={inputClass} value={draft[field.key]} required={field.required} onChange={event => setDraft(current => ({ ...current, [field.key]: event.target.value }))}/>;
+            return field.help
+              ? <HelpField key={field.key} className="block text-sm font-semibold" label={caption} help={field.help}>{input}</HelpField>
+              : <label key={field.key} className="block text-sm font-semibold">{caption}{input}</label>;
+          })}
           <div className="flex gap-3 border-t pt-4"><button type="submit" className="primary-action">{saving ? 'جارٍ الحفظ…' : 'حفظ التعديلات'}</button><button type="button" className="secondary-action" onClick={() => setEditing(false)}>إلغاء</button></div>
         </fieldset></form>
       </section>

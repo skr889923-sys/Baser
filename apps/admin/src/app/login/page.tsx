@@ -1,5 +1,6 @@
 'use client';
 
+import { HelpTip } from '@/components/AdminHelp';
 import React, { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import {
@@ -112,7 +113,7 @@ export default function LoginPage() {
 
           <div className="mb-8">
             <p className="eyebrow-label">دخول فريق التشغيل</p>
-            <h2 className="mt-3 text-3xl font-black tracking-[-0.04em] text-slate-950">مرحبًا بعودتك</h2>
+            <h2 className="mt-3 text-3xl font-black tracking-[-0.04em] text-slate-950">مرحبًا بعودتك <HelpTip title="مرحبًا بعودتك" text="استخدم البريد وكلمة المرور للحساب الذي منحه المسؤول دورًا في لوحة الإدارة. يحدد هذا الدور الأقسام التي ستظهر لك." /></h2>
             <p className="mt-3 text-sm font-semibold leading-7 text-slate-500">
               استخدم حساب الجامعة المخصص لإدارة بصيره.
             </p>

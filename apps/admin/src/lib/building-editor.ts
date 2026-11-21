@@ -60,7 +60,7 @@ export async function saveBuilding(client: SupabaseClient, draft: BuildingDraft,
   const { data, error } = await query.select('*').maybeSingle();
   if (error?.code === '23505') throw new Error('رمز المبنى مستخدم بالفعل. حدّث القائمة أو اختر رمزًا مختلفًا.');
   if (error) throw new Error('تعذر تأكيد الحفظ. احتُفظ بالمدخلات؛ حدّث القائمة قبل إعادة المحاولة.');
-  if (!data?.id) throw new Error('لم يُؤكّد الحفظ. ربما تغيّر المبنى أو صلاحيات الحساب؛ حدّث القائمة.');
+  if (!data?.id || (previous && data.id !== previous.id)) throw new Error('لم يُؤكّد الحفظ. ربما تغيّر المبنى أو صلاحيات الحساب؛ حدّث القائمة.');
   return data as Building;
 }
 
@@ -69,6 +69,6 @@ export async function setBuildingActive(client: SupabaseClient, previous: Buildi
     .update({ is_active: !previous.is_active, updated_at: new Date().toISOString() })
     .eq('id', previous.id).eq('is_active', previous.is_active).eq('updated_at', previous.updated_at)
     .select('*').maybeSingle();
-  if (error || !data?.id) throw new Error('لم يُؤكّد تغيير الحالة. حدّث القائمة وتحقق من صلاحيات الحساب.');
+  if (error || data?.id !== previous.id || data.is_active !== !previous.is_active) throw new Error('لم يُؤكّد تغيير الحالة. حدّث القائمة وتحقق من صلاحيات الحساب.');
   return data as Building;
 }

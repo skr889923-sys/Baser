@@ -23,6 +23,13 @@
     "plugins": [
       "expo-router",
       [
+        "expo-camera",
+        {
+          "cameraPermission": "يستخدم بصيره الكاميرا لقراءة ملصق الموقع وتحديد نقطة بداية المسار.",
+          "recordAudioAndroid": false
+        }
+      ],
+      [
         "expo-location",
         {
           "locationAlwaysAndWhenInUsePermission": "Allow Baser to use your location for precise indoor navigation."

@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
-import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, StyleSheet, View } from 'react-native';
+import { AppText as Text } from '../src/components/Typography';
 import { useRouter } from 'expo-router';
 import { useNavigationStore } from '../src/store/useNavigationStore';
 import NavigationService from '../src/services/NavigationService';
@@ -27,12 +28,16 @@ export default function WhereAmIScreen() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
 
+  const [attempt, setAttempt] = useState(0);
   useEffect(() => {
+    let current = true;
     const locateUser = async () => {
       setLoading(true);
       setError('');
+      setNearestPoint(null);
       try {
         const { status } = await Location.requestForegroundPermissionsAsync();
+        if (!current) return;
         if (status !== 'granted') {
           const text = language === 'ar' ? 'نحتاج صلاحية الموقع لتحديد مكانك.' : 'Location permission is required.';
           setError(text);
@@ -41,10 +46,12 @@ export default function WhereAmIScreen() {
         }
 
         const location = await Location.getCurrentPositionAsync({});
+        if (!current) return;
         const coords = location.coords;
         const point = await NavigationService.getNearestPoint(coords.latitude, coords.longitude);
 
-        if (!point) {
+        if (!current) return;
+        if (!point || point.latitude == null || point.longitude == null) {
           const text = language === 'ar' ? 'تعذر تحديد أقرب نقطة ملاحية.' : 'Could not identify the nearest navigation point.';
           setError(text);
           VoiceService.speak(text);
@@ -53,51 +60,35 @@ export default function WhereAmIScreen() {
 
         setNearestPoint(point);
 
-        let computedDistance = 0;
-        if (point.latitude && point.longitude) {
-          computedDistance = Math.round(NavigationService.getDistance(
-            coords.latitude,
-            coords.longitude,
-            point.latitude,
-            point.longitude
-          ));
-          setDistance(computedDistance);
-        }
+        const computedDistance = Math.round(NavigationService.getDistance(coords.latitude, coords.longitude, point.latitude, point.longitude));
+        setDistance(computedDistance);
 
         const name = language === 'ar' ? point.name_ar : point.name_en;
         const desc = language === 'ar' ? point.description_ar : point.description_en;
         VoiceService.speak(
           language === 'ar'
-            ? `أنت الآن بالقرب من ${name}. ${desc}. على بعد حوالي ${computedDistance} متر.`
-            : `You are currently near ${name}. ${desc}. Approximately ${computedDistance} meters away.`
+            ? `أقرب نقطة مسجّلة هي ${name}. ${desc}. على بعد حوالي ${computedDistance} متر.`
+            : `The nearest recorded point is ${name}. ${desc}. Approximately ${computedDistance} meters away.`
         );
       } catch (err) {
-        console.error('Location error:', err);
+        if (!current) return;
         const text = language === 'ar' ? 'تعذر جلب موقعك الحالي.' : 'Failed to retrieve your current location.';
         setError(text);
         VoiceService.speak(text);
       } finally {
-        setLoading(false);
+        if (current) setLoading(false);
       }
     };
 
-    locateUser();
-  }, [language]);
-
-  const handleRouteToClosest = () => {
-    if (nearestPoint) {
-      router.push({
-        pathname: '/details',
-        params: { pointId: nearestPoint.id },
-      });
-    }
-  };
+    void locateUser();
+    return () => { current = false; };
+  }, [language, attempt]);
 
   const repeatLocation = () => {
     HapticsService.trigger('continue');
     if (nearestPoint) {
       const name = language === 'ar' ? nearestPoint.name_ar : nearestPoint.name_en;
-      VoiceService.speak(language === 'ar' ? `كرر الموقع: أنت بالقرب من ${name}` : `Location repeat: you are near ${name}`);
+      VoiceService.speak(language === 'ar' ? `أقرب نقطة مسجّلة هي ${name}` : `The nearest recorded point is ${name}`);
     }
   };
 
@@ -116,7 +107,7 @@ export default function WhereAmIScreen() {
     <ScreenShell highContrast={isHighContrast}>
       <HeroPanel
         theme={theme}
-        eyebrow={language === 'ar' ? 'تحديد الموقع' : 'Position lock'}
+        eyebrow={language === 'ar' ? 'أقرب نقطة مسجّلة' : 'Nearest recorded point'}
         title={nearestPoint ? (language === 'ar' ? nearestPoint.name_ar : nearestPoint.name_en) : (language === 'ar' ? 'لم يتم تحديد الموقع' : 'Location unavailable')}
         subtitle={
           nearestPoint
@@ -153,8 +144,8 @@ export default function WhereAmIScreen() {
             </View>
             <Text style={[styles.panelText, { color: theme.textMuted }]}>
               {language === 'ar'
-                ? 'استخدم زر تكرار الصوت إذا احتجت سماع الموقع مرة أخرى، أو خطط مساراً من هذه النقطة.'
-                : 'Use repeat audio to hear this location again, or plan a route from this point.'}
+                ? 'استخدم زر تكرار الصوت إذا احتجت سماع الموقع مرة أخرى، أو امسح ملصق موقعك لتأكيد نقطة البداية.'
+                : 'Use repeat audio to hear this location again, or scan your tag to confirm the starting point.'}
             </Text>
           </View>
 
@@ -166,17 +157,18 @@ export default function WhereAmIScreen() {
             accessibilityLabel={language === 'ar' ? 'كرر قراءة الموقع الحالي صوتياً' : 'Repeat current location audio'}
           />
 
-          <PrimaryButton
-            theme={theme}
-            title={language === 'ar' ? 'خطط مساراً من هنا' : 'Plan route from here'}
-            onPress={handleRouteToClosest}
-            accessibilityLabel={language === 'ar' ? 'اعرض خيارات الإرشاد لهذه النقطة' : 'Show routing options for this point'}
-          />
         </>
       ) : (
-        <Text style={[styles.errorText, { color: theme.danger }]}>{error}</Text>
+        <PrimaryButton theme={theme} variant="secondary" title={language === 'ar' ? 'إعادة تحديد الموقع' : 'Find my location again'}
+          accessibilityLabel={language === 'ar' ? 'إعادة تحديد الموقع' : 'Find my location again'} onPress={() => setAttempt(value => value + 1)} />
       )}
 
+          <PrimaryButton
+            theme={theme}
+            title={language === 'ar' ? 'أكّد نقطة البداية بالرمز' : 'Confirm start with a tag'}
+            onPress={() => router.push('/qr-scanner')}
+            accessibilityLabel={language === 'ar' ? 'امسح ملصق موقعك لبدء مسار' : 'Scan your location tag to start a route'}
+          />
       <PrimaryButton
         theme={theme}
         title={language === 'ar' ? 'طلب مساعدة طوارئ' : 'Request SOS help'}

@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, StyleSheet, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, StyleSheet, TextInput, View } from 'react-native';
+import { AppText as Text } from '../src/components/Typography';
 import { useRouter } from 'expo-router';
 import type { RequestReceipt } from '@baser/types';
 import * as Location from 'expo-location';

@@ -1,6 +1,8 @@
 "use client";
 
-import React, { useEffect, useRef, useState } from 'react';
+import { HelpField, HelpTip } from '@/components/AdminHelp';
+import { pointHelp, routeHelp } from '@/lib/navigation-help';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { MapContainer, TileLayer, Marker, Popup, useMap, useMapEvents, Polyline, Circle, CircleMarker, ScaleControl, ZoomControl } from 'react-leaflet';
 import { Check, Crosshair, Layers, Loader2, MapPin, Navigation, Route as RouteIcon, Satellite, Save, X } from 'lucide-react';
@@ -8,16 +10,19 @@ import L from 'leaflet';
 import { supabase } from '../lib/supabase';
 import { requireMapEditorAccess, mapWriteError } from '../lib/map-permissions';
 import { saveRouteWithFirstStep } from '../lib/save-route';
+import { pointTypes } from '../lib/point-editor';
 import { canCaptureLocation, LOCATION_CAPTURE_ACCURACY_METERS, type MapLocation } from '../lib/live-map-location';
 import { useLiveMapLocation } from './useLiveMapLocation';
-import type { NavigationPoint, Route, RouteType } from '@baser/types';
+import { directions, estimateRouteMeters, firstStep } from '../lib/route-guidance';
+import markerIcon from 'leaflet/dist/images/marker-icon.png';
+import markerIcon2x from 'leaflet/dist/images/marker-icon-2x.png';
+import markerShadow from 'leaflet/dist/images/marker-shadow.png';
+import type { DirectionType, NavigationPoint, Route, RouteType } from '@baser/types';
 import 'leaflet/dist/leaflet.css';
 
-delete (L.Icon.Default.prototype as any)._getIconUrl;
-L.Icon.Default.mergeOptions({
-  iconRetinaUrl: 'https://unpkg.com/leaflet@1.7.1/dist/images/marker-icon-2x.png',
-  iconUrl: 'https://unpkg.com/leaflet@1.7.1/dist/images/marker-icon.png',
-  shadowUrl: 'https://unpkg.com/leaflet@1.7.1/dist/images/marker-shadow.png',
+L.Marker.prototype.options.icon = L.icon({
+  ...new L.Icon.Default().options,
+  iconUrl: markerIcon.src, iconRetinaUrl: markerIcon2x.src, shadowUrl: markerShadow.src,
 });
 
 const SUEZ_CANAL_UNIV_CENTER: [number, number] = [30.622971, 32.269073];
@@ -27,13 +32,20 @@ const SATELLITE_URL = arcgisKey
   : 'https://services.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}';
 const SATELLITE_ATTRIBUTION = 'Imagery &copy; <a href="https://www.arcgis.com/home/item.html?id=10df2279f9684e4a9f6a7f08febac2a9" target="_blank" rel="noopener noreferrer">Esri World Imagery</a>, Vantor, Earthstar Geographics, and the GIS User Community';
 
-function MapViewport({ mapRef, position, follow, onStopFollowing }: {
+function MapViewport({ mapRef, position, follow, onStopFollowing, bounds }: {
   mapRef: React.MutableRefObject<L.Map | null>;
   position: MapLocation | null;
   follow: boolean;
+  bounds: L.LatLngBounds | null;
   onStopFollowing: () => void;
 }) {
   const map = useMap();
+  const framedCampus = useRef(false);
+  useEffect(() => {
+    if (!bounds || framedCampus.current) return;
+    framedCampus.current = true;
+    if (!follow) map.fitBounds(bounds, { padding: [28, 28], maxZoom: 18, animate: false });
+  }, [bounds, follow, map]);
   useMapEvents({ dragstart: onStopFollowing });
   useEffect(() => {
     mapRef.current = map;
@@ -65,20 +77,6 @@ function MapEvents({ onMapClick }: { onMapClick: (e: L.LeafletMouseEvent) => voi
     },
   });
   return null;
-}
-
-// Haversine distance formula
-function getDistance(lat1: number, lon1: number, lat2: number, lon2: number) {
-  const R = 6371e3; // metres
-  const phi1 = lat1 * Math.PI/180;
-  const phi2 = lat2 * Math.PI/180;
-  const deltaPhi = (lat2-lat1) * Math.PI/180;
-  const deltaLambda = (lon2-lon1) * Math.PI/180;
-  const a = Math.sin(deltaPhi/2) * Math.sin(deltaPhi/2) +
-            Math.cos(phi1) * Math.cos(phi2) *
-            Math.sin(deltaLambda/2) * Math.sin(deltaLambda/2);
-  const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1-a));
-  return Math.round(R * c); // in metres
 }
 
 type EditorMode = 'browse' | 'add_point' | 'add_route';
@@ -121,6 +119,9 @@ export default function MapEditorMap() {
   const [routeType, setRouteType] = useState<RouteType>('blind_friendly');
   const [hasStairs, setHasStairs] = useState(false);
   const [hasRamp, setHasRamp] = useState(false);
+  const [direction, setDirection] = useState<DirectionType | ''>('');
+  const [wheelchair, setWheelchair] = useState(false);
+  const [blindFriendly, setBlindFriendly] = useState(false);
 
   useEffect(() => {
     fetchData();
@@ -155,6 +156,8 @@ export default function MapEditorMap() {
 
   const handleMarkerClick = (pt: NavigationPoint) => {
     if (mode === 'add_route' && !saving) {
+      if (!pt.is_active) { setSaveError('اختر نقطة مفعّلة لربط المسار.'); return; }
+      setSaveError('');
       if (!routeStart) {
         setRouteStart(pt);
       } else if (!routeEnd && pt.id !== routeStart.id) {
@@ -169,9 +172,10 @@ export default function MapEditorMap() {
     setSaveError('');
     try {
       await requireMapEditorAccess(supabase);
-      const { error } = await supabase.from('navigation_points').insert([{
-        name_ar: nameAr || 'نقطة جديدة',
-        name_en: nameEn || 'New Point',
+      if (!nameAr.trim() || !nameEn.trim()) throw new Error('أدخل اسم النقطة بالعربية والإنجليزية.');
+      const { data, error } = await supabase.from('navigation_points').insert([{
+        name_ar: nameAr.trim(),
+        name_en: nameEn.trim(),
         type: pointType,
         latitude: newPointLocation[0],
         longitude: newPointLocation[1],
@@ -186,9 +190,9 @@ export default function MapEditorMap() {
         is_accessible: true,
         is_hazard: false,
         is_active: true
-      }]);
+      }]).select('id').single();
 
-      if (error) setSaveError(mapWriteError(error));
+      if (error || !data?.id) setSaveError(mapWriteError(error || new Error('لم يتأكد حفظ النقطة. حدّث البيانات قبل إعادة المحاولة.')));
       else {
         setNotice('تم حفظ النقطة.');
         setNewPointLocation(null);
@@ -209,10 +213,10 @@ export default function MapEditorMap() {
     try {
       await requireMapEditorAccess(supabase);
 
-      const distance = getDistance(
-        routeStart.latitude!, routeStart.longitude!,
-        routeEnd.latitude!, routeEnd.longitude!
-      );
+      const distance = estimateRouteMeters(routeStart, routeEnd);
+      if (!distance) throw new Error('تعذر حساب المسافة بين النقطتين. أدخل المسافة الميدانية من قسم المسارات.');
+      if (!direction) throw new Error('اختر اتجاه الخطوة الأولى قبل حفظ المسار.');
+      const stairs = hasStairs || direction.startsWith('stairs_');
       // rough estimation: avg walking speed 1.4 m/s -> 84 m / min
       const estimatedMinutes = Math.max(1, Math.round(distance / 84));
 
@@ -224,23 +228,14 @@ export default function MapEditorMap() {
         route_type: routeType,
         distance_meters: distance,
         estimated_minutes: estimatedMinutes,
-        has_stairs: hasStairs,
+        has_stairs: stairs,
         has_ramp: hasRamp,
-        wheelchair_accessible: !hasStairs || hasRamp,
-        visually_impaired_friendly: true,
+        wheelchair_accessible: wheelchair,
+        visually_impaired_friendly: blindFriendly,
         status: 'active'
-      }, {
-        instruction_ar: `توجه من ${routeStart.name_ar} إلى ${routeEnd.name_ar} لمسافة ${distance} متر.`,
-        instruction_en: `Proceed from ${routeStart.name_en} to ${routeEnd.name_en} for ${distance} meters.`,
-        direction: 'straight',
-        haptic_pattern: 'continue',
-        warning_level: hasStairs ? 'caution' : 'none'
-      });
-      setNotice('تم حفظ المسار.');
-      setRouteStart(null);
-      setRouteEnd(null);
-      setRouteNameAr('');
-      setRouteNameEn('');
+      }, firstStep(direction, routeEnd, distance, stairs));
+      setNotice('تم حفظ المسار. يمكنك تعديل خطواته التفصيلية من قسم المسارات.');
+      cancelRoute();
       fetchData();
     } catch (error) {
       setSaveError(mapWriteError(error));
@@ -250,25 +245,24 @@ export default function MapEditorMap() {
   };
 
   const cancelRoute = () => {
+    setRouteNameAr(''); setRouteNameEn(''); setDirection(''); setHasStairs(false); setHasRamp(false);
+    setWheelchair(false); setBlindFriendly(false); setRouteType('blind_friendly');
     setRouteStart(null);
     setRouteEnd(null);
   };
 
-  // Helper to get coordinates for existing routes
-  const getRouteCoordinates = (route: Route): [number, number][] => {
-    const start = points.find(p => p.id === route.start_point_id);
-    const end = points.find(p => p.id === route.end_point_id);
-    if (start && end && hasCoordinates(start) && hasCoordinates(end)) {
-      return [
-        [start.latitude!, start.longitude!],
-        [end.latitude!, end.longitude!]
-      ];
-    }
-    return [];
-  };
-
   const hasVisibleEditorPanel = mode === 'add_route' || Boolean(newPointLocation);
-  const visiblePoints = points.filter(hasCoordinates);
+  const visiblePoints = useMemo(() => points.filter(hasCoordinates), [points]);
+  const campusBounds = useMemo(() => visiblePoints.length
+    ? L.latLngBounds(visiblePoints.map(point => [point.latitude!, point.longitude!] as [number, number])) : null, [visiblePoints]);
+  const visibleRoutes = useMemo(() => {
+    const positions = new Map(visiblePoints.map(point => [point.id, [point.latitude!, point.longitude!] as [number, number]]));
+    return routes.flatMap(route => {
+      const start = positions.get(route.start_point_id);
+      const end = positions.get(route.end_point_id);
+      return start && end ? [{ route, coords: [start, end] }] : [];
+    });
+  }, [routes, visiblePoints]);
   const canUseLocation = live.fresh && canCaptureLocation(live.position, live.now);
   const switchMode = (next: EditorMode) => {
     setMode(next); cancelRoute(); setNewPointLocation(null); setCapturedLocation(null); setSaveError(''); setNotice('');
@@ -295,11 +289,13 @@ export default function MapEditorMap() {
       {loadError && <div role="alert" className="flex items-center justify-between gap-3 border-b border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">{loadError}<button className="secondary-action shrink-0" onClick={fetchData} disabled={loading}>إعادة المحاولة</button></div>}
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 bg-white p-3 sm:p-4">
         <div className="map-segment" role="group" aria-label="وضع محرر الخريطة">
+          <HelpTip title="أدوات رسم الخريطة" text="في «استكشاف» اضغط علامة لرؤية بياناتها. في «إضافة نقطة» اضغط مكانها على الخريطة. في «رسم مسار» اختر علامتي البداية ثم النهاية." />
           {([{ value: 'browse', label: 'استكشاف', Icon: Navigation }, { value: 'add_point', label: 'إضافة نقطة', Icon: MapPin }, { value: 'add_route', label: 'رسم مسار', Icon: RouteIcon }] as const).map(({ value, label, Icon }) => (
             <button key={value} aria-pressed={mode === value} onClick={() => switchMode(value)} disabled={saving} className="map-segment-button disabled:opacity-50"><Icon size={16} aria-hidden="true" />{label}</button>
           ))}
         </div>
         <div className="map-segment" role="group" aria-label="نوع الخريطة">
+          <HelpTip title="نوع الخريطة" text="تُظهر «شوارع» الأسماء والطرق، ويعرض «قمر صناعي» صورة مرجعية للموقع. تبقى النقاط والمسارات نفسها في العرضين." />
           <button aria-pressed={basemap === 'streets'} className="map-segment-button" onClick={() => { setBasemap('streets'); setTileError(false); }}><Layers size={16} aria-hidden="true" />شوارع</button>
           <button aria-pressed={basemap === 'satellite'} className="map-segment-button" onClick={() => { setBasemap('satellite'); setTileError(false); }}><Satellite size={16} aria-hidden="true" />قمر صناعي</button>
         </div>
@@ -309,11 +305,12 @@ export default function MapEditorMap() {
           {live.enabled && !live.position && !live.error ? <Loader2 className="animate-spin motion-reduce:animate-none" size={16} aria-hidden="true" /> : <Crosshair size={16} aria-hidden="true" />}
           {live.enabled ? 'التمركز على موقعي' : 'تشغيل موقعي المباشر'}
         </button>
+        <HelpTip title="موقع الجهاز" text="اسمح للمتصفح باستخدام موقعك ليظهر على الخريطة مع دائرة تبيّن هامش الدقة. «التمركز» يتابع موقعك، و«الحرم الجامعي» يعيد عرض نقاط الحرم." />
         {live.enabled && <button className="map-text-action" onClick={() => { live.stop(); setFollowLocation(false); }}><X size={14} aria-hidden="true" />إيقاف الموقع</button>}
-        <button className="map-text-action" onClick={() => { setFollowLocation(false); mapRef.current?.setView(SUEZ_CANAL_UNIV_CENTER, 18); }}>الحرم الجامعي</button>
+        <button className="map-text-action" onClick={() => { setFollowLocation(false); if (campusBounds) mapRef.current?.fitBounds(campusBounds, { padding: [28, 28], maxZoom: 18 }); else mapRef.current?.setView(SUEZ_CANAL_UNIV_CENTER, 18); }}>الحرم الجامعي</button>
         <div className="flex flex-wrap items-center gap-4 text-xs font-medium text-slate-600 sm:mr-auto">
           <label className="flex min-h-11 cursor-pointer items-center gap-2"><input className="accent-teal-700" type="checkbox" checked={showPoints} onChange={e => setShowPoints(e.target.checked)} />النقاط {loading ? '…' : visiblePoints.length}</label>
-          <label className="flex min-h-11 cursor-pointer items-center gap-2"><input className="accent-teal-700" type="checkbox" checked={showRoutes} onChange={e => setShowRoutes(e.target.checked)} />المسارات {loading ? '…' : routes.length}</label>
+          <label className="flex min-h-11 cursor-pointer items-center gap-2"><input className="accent-teal-700" type="checkbox" checked={showRoutes} onChange={e => setShowRoutes(e.target.checked)} />المسارات {loading ? '…' : visibleRoutes.length}</label> <HelpTip title="طبقات الخريطة" text="تتحكم هاتان الخانتان في عرض العلامات والخطوط على الخريطة فقط. تعكس الأعداد العناصر التي لها إحداثيات قابلة للرسم." />
         </div>
       </div>
       {(live.enabled || live.error) && <div className="border-b border-slate-200 bg-white px-4 py-3">
@@ -325,6 +322,7 @@ export default function MapEditorMap() {
             <p className="mt-1 text-xs leading-5 text-slate-500">الدائرة على الخريطة تمثل هامش الدقة. اقتراح نقطة يتطلب قراءة حديثة بهامش لا يتجاوز {LOCATION_CAPTURE_ACCURACY_METERS} أمتار، ثم مراجعة موقعها ميدانيًا.</p>
           </div>
           {live.enabled && <button className="primary-action disabled:cursor-not-allowed disabled:opacity-40" disabled={!canUseLocation || saving} onClick={captureCurrentLocation}><MapPin size={15} aria-hidden="true" />اقتراح نقطة من موقعي</button>}
+          {live.enabled && <HelpTip title="اقتراح نقطة من موقعي" text="عندما تتوفر قراءة حديثة ودقيقة، اضغط لالتقاطها. تبقى العلامة في مكان الالتقاط حتى تحركها يدويًا وتحفظ النقطة." />}
         </div>
       </div>}
       <div className="flex items-center gap-2 border-b border-slate-200 px-4 py-2 text-xs leading-5 text-slate-500">
@@ -348,7 +346,7 @@ export default function MapEditorMap() {
             />
             <ZoomControl position="bottomright" zoomInTitle="تكبير الخريطة" zoomOutTitle="تصغير الخريطة" />
             <ScaleControl position="bottomleft" imperial={false} />
-            <MapViewport mapRef={mapRef} position={live.fresh ? live.position : null} follow={followLocation} onStopFollowing={() => setFollowLocation(false)} />
+            <MapViewport bounds={campusBounds} mapRef={mapRef} position={live.fresh ? live.position : null} follow={followLocation} onStopFollowing={() => setFollowLocation(false)} />
             <MapEvents onMapClick={handleMapClick} />
             {live.enabled && live.position && <LiveLocationMarker position={live.position} fresh={live.fresh} />}
             
@@ -362,23 +360,22 @@ export default function MapEditorMap() {
               >
                 <Popup>
                   <div className="font-bold text-slate-800">{pt.name_ar}</div>
-                  <div className="text-slate-500 text-xs mb-1">{pt.type}</div>
+                  <div className="text-slate-500 text-xs mb-1">{pointTypes.find(([type]) => type === pt.type)?.[1] ?? pt.type}</div>
                   {mode === 'browse' && <Link href={`/points?edit=${encodeURIComponent(pt.id)}`} className="mt-2 inline-block text-sm font-semibold text-indigo-700 underline">تعديل بيانات النقطة</Link>}
                   {mode === 'add_route' && (
-                    <div className="text-[10px] text-amber-600 font-bold mt-1">انقر لتحديده في المسار</div>
+                    <div className="text-[10px] text-amber-600 font-bold mt-1">{pt.is_active ? 'انقر لتحديد النقطة في المسار' : 'هذه النقطة معطّلة'}</div>
                   )}
                 </Popup>
               </Marker>
             ))}
 
             {/* Existing Routes */}
-            {showRoutes && routes.map((rt) => {
-              const coords = getRouteCoordinates(rt);
-              if (coords.length > 0) {
-                return <Polyline key={rt.id} positions={coords} pathOptions={{ color: basemap === 'satellite' ? '#5eead4' : '#176d66', weight: 5, opacity: 0.8 }} interactive={false} />;
-              }
-              return null;
-            })}
+            {showRoutes && visibleRoutes.map(({ route, coords }) =>
+              <Polyline key={route.id} positions={coords} pathOptions={{
+                color: route.status === 'active' ? (basemap === 'satellite' ? '#5eead4' : '#176d66') : '#64748b',
+                dashArray: route.status === 'active' ? undefined : '6 8', weight: 5, opacity: 0.8,
+              }} interactive={false} />
+            )}
 
             {/* Temporary New Point Marker */}
             {mode === 'add_point' && newPointLocation && (
@@ -417,7 +414,7 @@ export default function MapEditorMap() {
         {mode === 'add_point' && newPointLocation && (
           <div className="w-full md:w-96 bg-white border-t md:border-t-0 md:border-r border-slate-200 shadow-xl z-10 flex flex-col shrink-0 md:h-full">
             <div className="p-5 border-b border-slate-100 shrink-0 bg-slate-50">
-              <h2 className="flex items-center gap-2 text-lg font-semibold text-slate-800"><MapPin size={19} aria-hidden="true" />إضافة نقطة جديدة</h2>
+              <h2 className="flex items-center gap-2 text-lg font-semibold text-slate-800"><MapPin size={19} aria-hidden="true" />إضافة نقطة جديدة <HelpTip title="إضافة نقطة جديدة" text="اسحب العلامة حتى تطابق الموضع الفعلي، ثم سمّ النقطة واحفظها. يمكنك إضافة الطابق والوصف الصوتي في قسم نقاط التوجيه." /></h2>
               <p className="mt-2 text-xs leading-5 text-slate-500">راجع العلامة على الخريطة؛ الحفظ يعتمد الموقع المحدد هنا.</p>
             </div>
             
@@ -427,7 +424,7 @@ export default function MapEditorMap() {
                 <p dir="ltr" className="font-mono tabular-nums">{newPointLocation[0].toFixed(6)}, {newPointLocation[1].toFixed(6)}</p>
                 {capturedLocation && <p className="mt-2 leading-5">تم تثبيت هذه القراءة؛ تحرك جهازك لا يغيّر موقع النقطة. اسحب العلامة لتعديلها.</p>}
               </div>
-              <label htmlFor="map-point-name-ar" className="mb-2 text-sm font-bold text-slate-600">الاسم بالعربية</label>
+              <HelpField htmlFor="map-point-name-ar" className="mb-2 text-sm font-bold text-slate-600" label="الاسم بالعربية" help={pointHelp.name_ar} />
               <input 
                 id="map-point-name-ar"
                 type="text" 
@@ -436,7 +433,7 @@ export default function MapEditorMap() {
                 onChange={(e) => setNameAr(e.target.value)} 
               />
 
-              <label htmlFor="map-point-name-en" className="mb-2 text-sm font-bold text-slate-600">الاسم بالإنجليزية</label>
+              <HelpField htmlFor="map-point-name-en" className="mb-2 text-sm font-bold text-slate-600" label="الاسم بالإنجليزية" help={pointHelp.name_en} />
               <input 
                 id="map-point-name-en"
                 type="text" 
@@ -445,7 +442,7 @@ export default function MapEditorMap() {
                 onChange={(e) => setNameEn(e.target.value)} 
               />
 
-              <label htmlFor="map-point-type" className="mb-2 text-sm font-bold text-slate-600">نوع النقطة</label>
+              <HelpField htmlFor="map-point-type" className="mb-2 text-sm font-bold text-slate-600" label="نوع النقطة" help={pointHelp.type} />
               <select 
                 id="map-point-type"
                 className="border border-slate-300 p-3 rounded-xl mb-6 focus:ring-2 focus:ring-sky-500 focus:outline-none" 
@@ -483,7 +480,7 @@ export default function MapEditorMap() {
         {mode === 'add_route' && (
           <div className="w-full md:w-96 bg-white border-t md:border-t-0 md:border-r border-slate-200 shadow-xl z-10 flex flex-col shrink-0 md:h-full">
             <div className="p-5 border-b border-slate-100 shrink-0 bg-slate-50">
-              <h2 className="flex items-center gap-2 text-lg font-semibold text-slate-800"><RouteIcon size={19} aria-hidden="true" />رسم مسار جديد</h2>
+              <h2 className="flex items-center gap-2 text-lg font-semibold text-slate-800"><RouteIcon size={19} aria-hidden="true" />رسم مسار جديد <HelpTip title="رسم مسار جديد" text="المس أول نقطة ثم الثانية حسب ترتيب المشي. تحقّق من اتجاه الحركة بينهما في المكان. إذا تغيّر الاتجاه خلال الرحلة، أضف الخطوات من قسم المسارات." /></h2>
               <p className="mt-2 text-xs leading-5 text-slate-500">الخط والمسافة تقريبيان؛ تحقّق من الممر الفعلي قبل اعتماده.</p>
             </div>
             
@@ -506,10 +503,10 @@ export default function MapEditorMap() {
               {routeStart && routeEnd && (
                 <>
                   <div className="bg-emerald-50 text-emerald-700 p-3 rounded-xl border border-emerald-200 font-bold mb-6 text-sm text-center shrink-0">
-                    المسافة المباشرة: {getDistance(routeStart.latitude!, routeStart.longitude!, routeEnd.latitude!, routeEnd.longitude!)} متر
+                    {estimateRouteMeters(routeStart, routeEnd) == null ? 'تعذر حساب المسافة المباشرة' : `المسافة المباشرة: ${estimateRouteMeters(routeStart, routeEnd)} متر`}
                   </div>
 
-                  <label htmlFor="map-route-name-ar" className="mb-2 text-sm font-bold text-slate-600">اسم المسار بالعربية (اختياري)</label>
+                  <HelpField htmlFor="map-route-name-ar" className="mb-2 text-sm font-bold text-slate-600" label="اسم المسار بالعربية (اختياري)" help={routeHelp.name} />
                   <input 
                     id="map-route-name-ar"
                     type="text" 
@@ -519,7 +516,7 @@ export default function MapEditorMap() {
                     placeholder={`مسار إلى ${routeEnd.name_ar}`}
                   />
 
-                  <label htmlFor="map-route-type" className="mb-2 text-sm font-bold text-slate-600">نوع المسار</label>
+                  <HelpField htmlFor="map-route-type" className="mb-2 text-sm font-bold text-slate-600" label="نوع المسار" help={routeHelp.route_type} />
                   <select 
                     id="map-route-type"
                     className="border border-slate-300 p-3 rounded-xl mb-4 focus:ring-2 focus:ring-amber-500 focus:outline-none shrink-0" 
@@ -532,15 +529,22 @@ export default function MapEditorMap() {
                     <option value="wheelchair">مهيأ للكراسي المتحركة</option>
                   </select>
 
+                  <HelpField htmlFor="map-route-direction" className="mb-2 text-sm font-bold text-slate-600" label="اتجاه الخطوة من نقطة البداية" help={routeHelp.direction} />
+                  <select id="map-route-direction" value={direction} onChange={e => setDirection(e.target.value as DirectionType | '')} className="mb-4 rounded-xl border border-slate-300 p-3">
+                    <option value="">اختر الاتجاه</option>
+                    {Object.entries(directions).map(([value, [label]]) => <option key={value} value={value}>{label}</option>)}
+                  </select>
                   <div className="flex flex-col gap-3 mb-8 mt-2 shrink-0">
-                    <label className="flex items-center gap-3 cursor-pointer">
+                    <span className="inline-flex items-center gap-1"><label><input type="checkbox" checked={wheelchair} onChange={e => setWheelchair(e.target.checked)} /> مهيأ للكراسي المتحركة</label><HelpTip title="إتاحة الكرسي المتحرك" text={routeHelp.wheelchair_accessible} /></span>
+                    <span className="inline-flex items-center gap-1"><label><input type="checkbox" checked={blindFriendly} onChange={e => setBlindFriendly(e.target.checked)} /> مهيأ للتوجيه الصوتي للمكفوفين</label><HelpTip title="الإرشاد للمكفوفين" text={routeHelp.visually_impaired_friendly} /></span>
+                    <span className="inline-flex items-center gap-1"><label className="flex items-center gap-3 cursor-pointer">
                       <input type="checkbox" checked={hasStairs} onChange={(e) => setHasStairs(e.target.checked)} className="w-5 h-5 rounded border-gray-300 text-amber-500 focus:ring-amber-500" />
                       <span className="text-sm font-semibold text-slate-700">يحتوي على سلالم</span>
-                    </label>
-                    <label className="flex items-center gap-3 cursor-pointer">
+                    </label><HelpTip title="السلالم" text={routeHelp.has_stairs} /></span>
+                    <span className="inline-flex items-center gap-1"><label className="flex items-center gap-3 cursor-pointer">
                       <input type="checkbox" checked={hasRamp} onChange={(e) => setHasRamp(e.target.checked)} className="w-5 h-5 rounded border-gray-300 text-amber-500 focus:ring-amber-500" />
                       <span className="text-sm font-semibold text-slate-700">يحتوي على منحدر (Ramp)</span>
-                    </label>
+                    </label><HelpTip title="المنحدر" text={routeHelp.has_ramp} /></span>
                   </div>
 
                   <button 

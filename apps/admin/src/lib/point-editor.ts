@@ -87,7 +87,7 @@ export async function saveNavigationPoint(client: SupabaseClient, draft: PointDr
     : client.from('navigation_points').insert(payload);
   const { data, error } = await query.select('*').maybeSingle();
   if (error) throw new Error(pointWriteError(error));
-  if (!data?.id) throw new Error(pointWriteError({ code: 'PT409' }));
+  if (!data?.id || (previous && data.id !== previous.id)) throw new Error(pointWriteError({ code: 'PT409' }));
   return data as NavigationPoint;
 }
 
@@ -97,7 +97,7 @@ export async function setNavigationPointActive(client: SupabaseClient, previous:
     .eq('id', previous.id).eq('updated_at', previous.updated_at).eq('is_active', previous.is_active)
     .select('*').maybeSingle();
   if (error) throw new Error(pointWriteError(error));
-  if (!data?.id) throw new Error(pointWriteError({ code: 'PT409' }));
+  if (data?.id !== previous.id || data.is_active !== !previous.is_active) throw new Error(pointWriteError({ code: 'PT409' }));
   return data as NavigationPoint;
 }
 

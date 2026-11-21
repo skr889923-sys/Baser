@@ -1,38 +1,40 @@
 import React from 'react';
+import Ionicons from '@expo/vector-icons/Ionicons';
+import { useNavigationStore } from '../store/useNavigationStore';
 import {
   Platform,
   ScrollView,
   StyleSheet,
-  Text,
   TouchableOpacity,
   View,
   ViewStyle,
 } from 'react-native';
+import { AppText as Text } from './Typography';
 
 export type InterfaceTheme = ReturnType<typeof getInterfaceTheme>;
 
 export function getInterfaceTheme(highContrast: boolean) {
   return {
     highContrast,
-    background: highContrast ? '#050505' : '#071013',
-    backgroundRaised: highContrast ? '#0b0b0b' : '#0b171b',
-    surface: highContrast ? '#111111' : '#101c21',
-    raised: highContrast ? '#191919' : '#17282e',
-    mutedSurface: highContrast ? '#0a0a0a' : '#0c181c',
-    border: highContrast ? '#f4e04d' : '#315561',
-    borderSoft: highContrast ? '#555018' : '#203a42',
-    text: '#f8fafc',
-    textMuted: highContrast ? '#f4e04d' : '#b5c7cd',
-    textSoft: highContrast ? '#e7e0a2' : '#78929b',
-    accent: highContrast ? '#f4e04d' : '#62c3bd',
-    accentDark: highContrast ? '#0f0f0f' : '#103c43',
-    accentSoft: highContrast ? '#27240a' : '#153139',
-    success: highContrast ? '#f4e04d' : '#57cc99',
-    danger: highContrast ? '#ff6b6b' : '#ef6a67',
-    dangerSurface: highContrast ? '#2b0b0b' : '#34191b',
+    background: highContrast ? '#050505' : '#0c1817',
+    backgroundRaised: highContrast ? '#0b0b0b' : '#122722',
+    surface: highContrast ? '#111111' : '#172b26',
+    raised: highContrast ? '#191919' : '#213a32',
+    mutedSurface: highContrast ? '#0a0a0a' : '#13251f',
+    border: highContrast ? '#f4e04d' : '#527267',
+    borderSoft: highContrast ? '#555018' : '#324b42',
+    text: '#f7faf5',
+    textMuted: highContrast ? '#f4e04d' : '#c4d3ca',
+    textSoft: highContrast ? '#e7e0a2' : '#a1b9ac',
+    accent: highContrast ? '#f4e04d' : '#91e9bc',
+    accentDark: highContrast ? '#0f0f0f' : '#1d4234',
+    accentSoft: highContrast ? '#27240a' : '#254d3b',
+    success: highContrast ? '#f4e04d' : '#9ae4bc',
+    danger: highContrast ? '#ff6b6b' : '#ff9891',
+    dangerSurface: highContrast ? '#2b0b0b' : '#3b2423',
     warning: highContrast ? '#f4e04d' : '#e0b65d',
     shadow: highContrast ? '#000000' : '#02080b',
-    buttonText: highContrast ? '#050505' : '#062224',
+    buttonText: highContrast ? '#050505' : '#10291d',
   };
 }
 
@@ -45,6 +47,7 @@ type ScreenShellProps = {
 export function ScreenShell({ children, highContrast, padded = true }: ScreenShellProps) {
   const theme = getInterfaceTheme(highContrast);
 
+  const rtl = useNavigationStore(state => state.language === 'ar');
   return (
     <ScrollView
       contentContainerStyle={[
@@ -56,14 +59,7 @@ export function ScreenShell({ children, highContrast, padded = true }: ScreenShe
       keyboardShouldPersistTaps="handled"
       contentInsetAdjustmentBehavior="automatic"
     >
-      <View
-        style={[
-          shellStyles.ambientOrb,
-          { backgroundColor: theme.accentSoft },
-        ]}
-        accessible={false}
-      />
-      <View style={shellStyles.frame}>{children}</View>
+      <View style={[shellStyles.frame, { direction: rtl ? 'rtl' : 'ltr' }]}>{children}</View>
     </ScrollView>
   );
 }
@@ -77,38 +73,18 @@ type HeroPanelProps = {
 };
 
 export function HeroPanel({ eyebrow, title, subtitle, code = 'BASEERA', theme }: HeroPanelProps) {
+  const rtl = useNavigationStore(state => state.language === 'ar');
   return (
-    <View
-      style={[
-        componentStyles.hero,
-        surfaceStyle(theme),
-        shadowStyle(theme.shadow, 'hero'),
-        { backgroundColor: theme.backgroundRaised },
-      ]}
-    >
-      <View
-        style={[
-          componentStyles.heroAccent,
-          { backgroundColor: theme.accent },
-        ]}
-        accessible={false}
-      />
+    <View style={[componentStyles.hero, { backgroundColor: theme.backgroundRaised, borderColor: theme.borderSoft }]}>
+      {!theme.highContrast && <View pointerEvents="none" accessible={false} importantForAccessibility="no-hide-descendants"
+        accessibilityElementsHidden style={[componentStyles.rings, rtl ? { left: -45 } : { right: -45 }]}>
+        {[170, 122, 74].map(size => <View key={size} style={[componentStyles.ring, {
+          width: size, height: size, borderRadius: size / 2, borderColor: theme.border,
+        }]} />)}
+      </View>}
       <View style={componentStyles.heroTop}>
-        <View style={componentStyles.eyebrowGroup}>
-          <View style={componentStyles.waveform} accessible={false}>
-            {[8, 16, 11, 20].map((height, index) => (
-              <View
-                key={`${height}-${index}`}
-                style={[
-                  componentStyles.waveBar,
-                  { height, backgroundColor: theme.accent },
-                ]}
-              />
-            ))}
-          </View>
-          <Text style={[componentStyles.eyebrow, { color: theme.accent }]}>{eyebrow}</Text>
-        </View>
-        <SignalGlyph theme={theme} label={code} />
+        <Ionicons name={glyphIcons[code] ?? 'navigate-outline'} size={21} color={theme.accent} aria-hidden />
+        <Text style={[componentStyles.eyebrow, { color: theme.accent }]}>{eyebrow}</Text>
       </View>
       <Text style={[componentStyles.heroTitle, { color: theme.text }]} accessibilityRole="header">
         {title}
@@ -128,25 +104,26 @@ type SignalGlyphProps = {
   danger?: boolean;
 };
 
-export function SignalGlyph({ label, theme, danger = false }: SignalGlyphProps) {
-  const color = danger ? theme.danger : theme.accent;
+type IconName = React.ComponentProps<typeof Ionicons>['name'];
+const glyphIcons: Record<string, IconName | undefined> = {
+  B01: 'compass-outline', NAV: 'compass-outline', GO: 'navigate-outline', MAP: 'map-outline',
+  GPS: 'locate-outline', QR: 'qr-code-outline', FIX: 'flag-outline', SET: 'options-outline',
+  SOS: 'call-outline', OK: 'checkmark-circle-outline', ERR: 'alert-circle-outline',
+  AR: 'language-outline', EN: 'language-outline', LANG: 'language-outline', VIEW: 'contrast-outline',
+  PERM: 'key-outline', PATH: 'footsteps-outline', SAFE: 'accessibility-outline', FAST: 'timer-outline',
+  RPT: 'flag-outline', OBS: 'warning-outline', MNT: 'construct-outline', DOR: 'exit-outline',
+  LFT: 'swap-vertical-outline', WC: 'people-outline', RMP: 'trending-up-outline',
+  OFF: 'briefcase-outline', JNC: 'git-branch-outline', LOC: 'location-outline',
+  UTURN: 'return-up-back-outline', LEFT: 'arrow-back-outline', RGHT: 'arrow-forward-outline', FWD: 'arrow-up-outline',
+  STUP: 'trending-up-outline', STDN: 'trending-down-outline', ELUP: 'arrow-up-circle-outline',
+  ELDN: 'arrow-down-circle-outline', SYNC: 'sync-outline', ZERO: 'search-outline',
+};
 
+export function SignalGlyph({ label, theme, danger = false }: SignalGlyphProps) {
   return (
-    <View
-      style={[
-        componentStyles.glyph,
-        {
-          borderColor: color,
-          backgroundColor: danger ? theme.dangerSurface : theme.mutedSurface,
-        },
-      ]}
-      accessible={false}
-    >
-      <View style={componentStyles.glyphSignal}>
-        <View style={[componentStyles.glyphDot, { backgroundColor: color }]} />
-        <View style={[componentStyles.glyphLine, { backgroundColor: color }]} />
-      </View>
-      <Text style={[componentStyles.glyphText, { color }]}>{label}</Text>
+    <View accessible={false} accessibilityElementsHidden importantForAccessibility="no-hide-descendants"
+      aria-hidden style={[componentStyles.glyph, { backgroundColor: danger ? theme.dangerSurface : theme.accentSoft }]}>
+      <Ionicons name={glyphIcons[label] ?? 'location-outline'} size={25} color={danger ? theme.danger : theme.accent} />
     </View>
   );
 }
@@ -162,6 +139,7 @@ type ActionTileProps = {
   selected?: boolean;
   danger?: boolean;
   compact?: boolean;
+  featured?: boolean;
   disabled?: boolean;
 };
 
@@ -176,10 +154,12 @@ export function ActionTile({
   selected = false,
   danger = false,
   compact = false,
+  featured = false,
   disabled = false,
 }: ActionTileProps) {
-  const borderColor = danger ? theme.danger : selected ? theme.accent : theme.borderSoft;
-  const backgroundColor = danger ? theme.dangerSurface : selected ? theme.accentDark : theme.surface;
+  const rtl = useNavigationStore(state => state.language === 'ar');
+  const borderColor = featured ? theme.accent : danger ? theme.danger : selected ? theme.accent : theme.borderSoft;
+  const backgroundColor = featured ? theme.accent : danger ? theme.dangerSurface : selected ? theme.accentDark : theme.surface;
 
   return (
     <TouchableOpacity
@@ -190,7 +170,6 @@ export function ActionTile({
           backgroundColor,
           borderColor,
         },
-        shadowStyle(theme.shadow, 'tile'),
         disabled && componentStyles.disabled,
       ]}
       onPress={onPress}
@@ -202,26 +181,13 @@ export function ActionTile({
       accessibilityState={{ selected, disabled }}
       activeOpacity={0.8}
     >
-      <View style={componentStyles.tileHeader}>
-        <SignalGlyph label={label} theme={theme} danger={danger} />
-        <View
-          style={[
-            componentStyles.tileArrow,
-            { borderColor, backgroundColor: theme.mutedSurface },
-          ]}
-          accessible={false}
-        >
-          <Text style={[componentStyles.tileArrowText, { color: danger ? theme.danger : theme.accent }]}>
-            ←
-          </Text>
-        </View>
+      <SignalGlyph label={label} theme={theme} danger={danger} />
+      <View style={componentStyles.tileCopy}>
+        <Text style={[componentStyles.tileTitle, { color: featured ? theme.buttonText : theme.text }]}>{title}</Text>
+        {subtitle && <Text style={[componentStyles.tileSubtitle, { color: featured ? theme.buttonText : theme.textMuted }]}>{subtitle}</Text>}
       </View>
-      <Text style={[componentStyles.tileTitle, { color: theme.text }]}>{title}</Text>
-      {subtitle ? (
-        <Text style={[componentStyles.tileSubtitle, { color: theme.textMuted }]} numberOfLines={3}>
-          {subtitle}
-        </Text>
-      ) : null}
+      <Ionicons aria-hidden name={selected ? 'checkmark-circle' : rtl ? 'chevron-back' : 'chevron-forward'}
+        size={21} color={featured ? theme.buttonText : danger ? theme.danger : theme.accent} />
     </TouchableOpacity>
   );
 }
@@ -252,7 +218,7 @@ export function PrimaryButton({
     ghost: { backgroundColor: 'transparent', borderColor: theme.border },
   }[variant];
 
-  const textColor = variant === 'primary' ? theme.buttonText : theme.text;
+  const textColor = variant === 'primary' || variant === 'danger' ? theme.buttonText : theme.text;
 
   return (
     <TouchableOpacity
@@ -409,33 +375,6 @@ export function surfaceStyle(theme: InterfaceTheme): ViewStyle {
   };
 }
 
-function shadowStyle(color: string, variant: 'hero' | 'tile'): ViewStyle {
-  if (Platform.OS === 'web') {
-    const shadow =
-      variant === 'hero'
-        ? `0 18px 52px ${color}66`
-        : `0 12px 36px ${color}52`;
-
-    return { boxShadow: shadow } as ViewStyle;
-  }
-
-  return variant === 'hero'
-    ? {
-        shadowColor: color,
-        shadowOffset: { width: 0, height: 18 },
-        shadowOpacity: 0.2,
-        shadowRadius: 28,
-        elevation: 4,
-      }
-    : {
-        shadowColor: color,
-        shadowOffset: { width: 0, height: 12 },
-        shadowOpacity: 0.16,
-        shadowRadius: 20,
-        elevation: 3,
-      };
-}
-
 const shellStyles = StyleSheet.create({
   content: {
     flexGrow: 1,
@@ -445,169 +384,50 @@ const shellStyles = StyleSheet.create({
   },
   padded: {
     paddingHorizontal: 18,
-    paddingTop: 18,
+    paddingTop: 22,
     paddingBottom: 34,
   },
   frame: {
     width: '100%',
     alignSelf: 'center',
-    zIndex: 1,
     ...(Platform.OS === 'web' ? { maxWidth: 820 } : null),
   },
-  ambientOrb: {
-    position: 'absolute',
-    top: -110,
-    right: -90,
-    width: 260,
-    height: 260,
-    borderRadius: 130,
-    opacity: 0.34,
-  },
+
 });
 
 const componentStyles = StyleSheet.create({
   hero: {
-    borderWidth: 1.5,
-    borderRadius: 30,
-    paddingHorizontal: 23,
-    paddingTop: 24,
-    paddingBottom: 28,
-    marginBottom: 20,
+    borderWidth: 1,
+    borderRadius: 22,
+    padding: 24,
+    marginBottom: 18,
     overflow: 'hidden',
-    position: 'relative',
   },
-  heroAccent: {
-    position: 'absolute',
-    top: 0,
-    right: 28,
-    width: 72,
-    height: 3,
-    borderBottomLeftRadius: 8,
-    borderBottomRightRadius: 8,
+  rings: {
+    position: 'absolute', top: -72, width: 190, height: 190,
+    alignItems: 'center', justifyContent: 'center', opacity: 0.4,
   },
-  heroTop: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    marginBottom: 22,
-  },
-  eyebrowGroup: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    flexShrink: 1,
-  },
-  waveform: {
-    minWidth: 34,
-    minHeight: 24,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 3,
-    marginRight: 10,
-  },
-  waveBar: {
-    width: 3,
-    borderRadius: 3,
-  },
-  eyebrow: {
-    fontSize: 12,
-    fontWeight: '900',
-    letterSpacing: 0.6,
-  },
-  heroTitle: {
-    fontSize: 37,
-    lineHeight: 44,
-    fontWeight: '900',
-    textAlign: 'auto',
-    letterSpacing: -0.6,
-  },
-  heroSubtitle: {
-    marginTop: 14,
-    fontSize: 17,
-    lineHeight: 27,
-    fontWeight: '600',
-    textAlign: 'auto',
-  },
+  ring: { position: 'absolute', borderWidth: 1 },
+  heroTop: { flexDirection: 'row', alignItems: 'center', gap: 9, marginBottom: 18 },
+  eyebrow: { flexShrink: 1, fontSize: 15, lineHeight: 22, fontWeight: '700' },
+  heroTitle: { fontSize: 34, lineHeight: 47, fontWeight: '800' },
+  heroSubtitle: { marginTop: 8, maxWidth: 575, fontSize: 17, lineHeight: 28 },
   glyph: {
-    minWidth: 60,
-    minHeight: 48,
-    borderRadius: 16,
-    borderWidth: 1.5,
-    paddingHorizontal: 10,
-    paddingVertical: 7,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  glyphSignal: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    marginBottom: 5,
-  },
-  glyphDot: {
-    width: 6,
-    height: 6,
-    borderRadius: 3,
-  },
-  glyphLine: {
-    width: 18,
-    height: 2,
-    borderRadius: 2,
-    marginLeft: 4,
-    opacity: 0.68,
-  },
-  glyphText: {
-    fontSize: 11,
-    lineHeight: 13,
-    fontWeight: '900',
-    letterSpacing: 0.8,
+    width: 46, height: 46, borderRadius: 14, flexShrink: 0,
+    alignItems: 'center', justifyContent: 'center',
   },
   tile: {
-    width: '100%',
-    borderWidth: 1.5,
-    borderRadius: 25,
-    padding: 19,
-    marginBottom: 14,
-    minHeight: 146,
-    justifyContent: 'space-between',
+    width: '100%', flexDirection: 'row', alignItems: 'center', gap: 14,
+    borderWidth: 1, borderRadius: 18, padding: 18, marginBottom: 12, minHeight: 106,
   },
-  compactTile: {
-    minHeight: 112,
-  },
-  tileHeader: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    marginBottom: 14,
-  },
-  tileArrow: {
-    width: 42,
-    height: 42,
-    borderWidth: 1,
-    borderRadius: 14,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  tileArrowText: {
-    fontSize: 20,
-    lineHeight: 24,
-    fontWeight: '900',
-  },
-  tileTitle: {
-    fontSize: 22,
-    lineHeight: 28,
-    fontWeight: '900',
-    textAlign: 'auto',
-  },
-  tileSubtitle: {
-    marginTop: 8,
-    fontSize: 14,
-    lineHeight: 21,
-    fontWeight: '600',
-    textAlign: 'auto',
-  },
+  compactTile: { minHeight: 100, padding: 15, gap: 10 },
+  tileCopy: { flex: 1, minWidth: 0 },
+  tileTitle: { fontSize: 21, lineHeight: 30, fontWeight: '700' },
+  tileSubtitle: { marginTop: 3, fontSize: 15, lineHeight: 24 },
   button: {
     width: '100%',
-    minHeight: 60,
-    borderRadius: 19,
+    minHeight: 56,
+    borderRadius: 14,
     borderWidth: 1.5,
     paddingHorizontal: 18,
     paddingVertical: 16,
@@ -650,8 +470,9 @@ const componentStyles = StyleSheet.create({
     alignSelf: 'flex-start',
     flexDirection: 'row',
     alignItems: 'center',
+    gap: 7,
     borderWidth: 1,
-    borderRadius: 999,
+    borderRadius: 10,
     paddingHorizontal: 11,
     paddingVertical: 7,
   },
@@ -659,11 +480,10 @@ const componentStyles = StyleSheet.create({
     width: 8,
     height: 8,
     borderRadius: 4,
-    marginHorizontal: 8,
   },
   pillText: {
-    fontSize: 12,
-    lineHeight: 15,
+    fontSize: 14,
+    lineHeight: 20,
     fontWeight: '900',
   },
   sectionHeader: {

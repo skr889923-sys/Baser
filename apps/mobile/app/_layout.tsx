@@ -1,5 +1,7 @@
 import React, { useEffect } from 'react';
-import { Platform, StyleSheet, TouchableOpacity, Text, View } from 'react-native';
+import { Platform, StyleSheet, TouchableOpacity, View } from 'react-native';
+import { AppText as Text, InterfaceFontsReady, useInterfaceFonts } from '../src/components/Typography';
+import Ionicons from '@expo/vector-icons/Ionicons';
 import { Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useNavigationStore } from '../src/store/useNavigationStore';
@@ -8,6 +10,7 @@ import { getInterfaceTheme } from '../src/components/BlindInterface';
 
 export default function RootLayout() {
   const { language, isHighContrast, isMuted, toggleMute } = useNavigationStore();
+  const fontsReady = useInterfaceFonts();
   const theme = getInterfaceTheme(isHighContrast);
 
   useEffect(() => {
@@ -72,7 +75,7 @@ export default function RootLayout() {
   }, [language, theme.background]);
 
   return (
-    <>
+    <InterfaceFontsReady.Provider value={fontsReady}>
       <StatusBar style="light" />
       <View style={[styles.appFrame, { backgroundColor: theme.background }]}>
         <Stack
@@ -82,8 +85,9 @@ export default function RootLayout() {
             },
             headerTintColor: theme.text,
             headerTitleStyle: {
-              fontWeight: '900',
-              fontSize: 18,
+              fontWeight: fontsReady ? 'normal' : '700',
+              fontFamily: fontsReady ? 'Tajawal_700Bold' : undefined,
+              fontSize: 19,
             },
             headerTitleAlign: 'center',
             headerShadowVisible: false,
@@ -103,8 +107,9 @@ export default function RootLayout() {
                 accessibilityLabel={language === 'ar' ? (isMuted ? 'إلغاء كتم الصوت' : 'كتم الصوت') : (isMuted ? 'Unmute voice' : 'Mute voice')}
                 accessibilityState={{ selected: isMuted }}
               >
+                <Ionicons name={isMuted ? 'volume-mute-outline' : 'volume-high-outline'} size={18} color={isMuted ? theme.danger : theme.accent} aria-hidden />
                 <Text style={[styles.muteText, { color: isMuted ? theme.danger : theme.accent }]}>
-                  {isMuted ? (language === 'ar' ? 'كتم' : 'Mute') : (language === 'ar' ? 'صوت' : 'Voice')}
+                  {isMuted ? (language === 'ar' ? 'مكتوم' : 'Muted') : (language === 'ar' ? 'الصوت' : 'Voice')}
                 </Text>
               </TouchableOpacity>
             ),
@@ -117,14 +122,14 @@ export default function RootLayout() {
           <Stack.Screen name="destination" options={{ title: language === 'ar' ? 'اختر الوجهة' : 'Select Destination' }} />
           <Stack.Screen name="details" options={{ title: language === 'ar' ? 'تفاصيل الوجهة' : 'Destination Details' }} />
           <Stack.Screen name="navigation" options={{ title: language === 'ar' ? 'شاشة الإرشاد الملاحي' : 'Navigation HUD' }} />
-          <Stack.Screen name="qr-scanner" options={{ title: language === 'ar' ? 'مسح الرمز QR' : 'Scan QR Code' }} />
+          <Stack.Screen name="qr-scanner" options={{ title: language === 'ar' ? 'ماسح الموقع' : 'Location scanner' }} />
           <Stack.Screen name="where-am-i" options={{ title: language === 'ar' ? 'أين أنا؟' : 'Where Am I?' }} />
           <Stack.Screen name="emergency" options={{ title: language === 'ar' ? 'طوارئ SOS' : 'Emergency SOS' }} />
           <Stack.Screen name="report" options={{ title: language === 'ar' ? 'إبلاغ عن عائق' : 'Report Obstacle' }} />
           <Stack.Screen name="settings" options={{ title: language === 'ar' ? 'الإعدادات' : 'Settings' }} />
         </Stack>
       </View>
-    </>
+    </InterfaceFontsReady.Provider>
   );
 }
 
@@ -139,7 +144,9 @@ const styles = StyleSheet.create({
   },
   muteButton: {
     minWidth: 62,
-    minHeight: 36,
+    minHeight: 48,
+    flexDirection: 'row',
+    gap: 5,
     borderRadius: 14,
     borderWidth: 1.5,
     alignItems: 'center',

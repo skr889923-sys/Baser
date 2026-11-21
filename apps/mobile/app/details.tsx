@@ -1,10 +1,10 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { ActivityIndicator, StyleSheet, TouchableOpacity, View } from 'react-native';
+import { AppText as Text } from '../src/components/Typography';
 import { useRouter, useLocalSearchParams } from 'expo-router';
 import { useNavigationStore } from '../src/store/useNavigationStore';
 import SupabaseService from '../src/services/SupabaseService';
 import NavigationService from '../src/services/NavigationService';
-import { canStartNavigation } from '@baser/navigation';
 import { NavigationPoint, Route, RouteStep } from '@baser/types';
 import VoiceService from '../src/services/VoiceService';
 import {
@@ -31,6 +31,7 @@ export default function DetailsScreen() {
   const [loading, setLoading] = useState(true);
 
   const [error, setError] = useState('');
+  const [attempt, setAttempt] = useState(0);
   const requestVersion = useRef(0);
 
   useEffect(() => {
@@ -41,6 +42,7 @@ export default function DetailsScreen() {
     setSteps([]);
     setPoint(null);
     setError('');
+    const unavailable = (message: string) => { setError(message); void VoiceService.speak(message); };
     const loadRouteData = async () => {
       setLoading(true);
       try {
@@ -48,35 +50,29 @@ export default function DetailsScreen() {
         if (!current()) return;
         const dest = points.find(p => p.id === pointId);
         setPoint(dest ?? null);
-        if (!dest) throw new Error(language === 'ar' ? 'الوجهة غير متاحة.' : 'Destination unavailable.');
-        if (!startPointId || startPointId === dest.id || !points.some(p => p.id === startPointId)) {
-          throw new Error(language === 'ar' ? 'امسح رمز QR في موقعك لتحديد نقطة بداية صحيحة، ثم اختر الوجهة.' : 'Scan a QR tag at your position to set a valid start, then choose your destination.');
+        if (!dest) return unavailable(language === 'ar' ? 'الوجهة غير متاحة.' : 'Destination unavailable.');
+        if (startPointId === dest.id) return unavailable(language === 'ar' ? 'أنت عند الوجهة التي اخترتها.' : 'You are already at the selected destination.');
+        if (!startPointId || !points.some(p => p.id === startPointId)) {
+          return unavailable(language === 'ar' ? 'امسح رمز QR في موقعك لتأكيد نقطة البداية لهذه الوجهة.' : 'Scan a QR tag at your position to confirm the start for this destination.');
         }
-        const routes = await NavigationService.getRoutesToDestination(startPointId, dest.id);
-        const bestRoute = NavigationService.selectBestRoute(routes, routeTypePreference);
-        if (!bestRoute) throw new Error(language === 'ar' ? 'لا يوجد مسار متاح يطابق احتياجاتك الحالية.' : 'No available route meets your current needs.');
-        const routeSteps = await SupabaseService.getRouteSteps(bestRoute.id);
-        if (!canStartNavigation(bestRoute, routeSteps, routeTypePreference)) {
-          throw new Error(language === 'ar' ? 'خطوات المسار غير مكتملة أو غير مناسبة. تعذر بدء الإرشاد.' : 'Route steps are incomplete or unsuitable. Guidance is unavailable.');
-        }
+        const plan = await NavigationService.findGuidance(startPointId, dest.id, routeTypePreference, points);
         if (!current()) return;
+        if (!plan) return unavailable(language === 'ar' ? 'لا يوجد مسار متاح بتعليمات مكتملة يطابق احتياجاتك.' : 'No available route with complete guidance meets your needs.');
+        const bestRoute = plan.route;
         setRoute(bestRoute);
-        setSteps(routeSteps);
+        setSteps(plan.steps);
         VoiceService.speak(language === 'ar'
           ? `المسافة إلى ${dest.name_ar} هي ${bestRoute.distance_meters} متر. اضغط بدء الإرشاد للمتابعة.`
           : `Distance to ${dest.name_en} is ${bestRoute.distance_meters} metres. Press start guidance to continue.`);
-      } catch (cause) {
-        if (!current()) return;
-        const message = cause instanceof Error ? cause.message : (language === 'ar' ? 'تعذر تحميل المسار.' : 'Could not load route.');
-        setError(message);
-        VoiceService.speak(message);
+      } catch {
+        if (current()) unavailable(language === 'ar' ? 'تعذر تحميل بيانات المسار. تحقق من الاتصال ثم أعد المحاولة.' : 'Could not load route data. Check your connection and try again.');
       } finally {
         if (current()) setLoading(false);
       }
     };
     loadRouteData();
     return () => { cancelled = true; requestVersion.current++; };
-  }, [pointId, startPointId, routeTypePreference, language]);
+  }, [pointId, startPointId, routeTypePreference, language, attempt]);
 
   const handleStartNav = async () => {
     if (!route || !point || !steps.length) return;
@@ -84,11 +80,13 @@ export default function DetailsScreen() {
     setLoading(true);
     try {
       // Recheck availability immediately before starting; a route may have closed since preview.
-      const routes = await NavigationService.getRoutesToDestination(route.start_point_id, point.id);
-      const fresh = routes.find(candidate => candidate.id === route.id);
+      const points = await SupabaseService.getNavigationPoints();
+      const freshPoint = points.find(candidate => candidate.id === point.id);
+      const fresh = (await SupabaseService.getRoutes(route.start_point_id, point.id)).find(candidate => candidate.id === route.id);
       const freshSteps = fresh ? await SupabaseService.getRouteSteps(fresh.id) : [];
       if (version !== requestVersion.current) return;
-      if (!fresh || !startNavigation(fresh, freshSteps, point)) {
+      const ids = new Set(points.map(candidate => candidate.id));
+      if (!fresh || !freshPoint || !freshSteps.every(step => ids.has(step.from_point_id) && ids.has(step.to_point_id)) || !startNavigation(fresh, freshSteps, freshPoint)) {
         setRoute(null);
         const message = language === 'ar' ? 'تغيرت حالة المسار أو لم يعد مناسباً. أعد اختيار الوجهة.' : 'The route changed or is no longer suitable. Select your destination again.';
         setError(message);
@@ -125,9 +123,11 @@ export default function DetailsScreen() {
           {error || (language === 'ar' ? 'لا يوجد مسار جاهز لهذه الوجهة حالياً.' : 'No ready route is available for this destination.')}
         </Text>
         <PrimaryButton theme={theme} title={language === 'ar' ? 'تحديد البداية عبر QR' : 'Set start with QR'}
-          accessibilityLabel={language === 'ar' ? 'مسح رمز الموقع' : 'Scan location tag'} onPress={() => router.replace('/qr-scanner')} />
+          accessibilityLabel={language === 'ar' ? 'مسح رمز الموقع' : 'Scan location tag'} onPress={() => router.replace({ pathname: '/qr-scanner', params: point ? { destinationId: point.id } : {} })} />
+        <PrimaryButton theme={theme} variant="secondary" title={language === 'ar' ? 'إعادة المحاولة' : 'Try again'}
+          accessibilityLabel={language === 'ar' ? 'إعادة تحميل المسار' : 'Reload route'} onPress={() => setAttempt(value => value + 1)} />
         <PrimaryButton theme={theme} title={language === 'ar' ? 'الوجهات' : 'Destinations'}
-          accessibilityLabel={language === 'ar' ? 'العودة للوجهات' : 'Back to destinations'} onPress={() => router.back()} />
+          accessibilityLabel={language === 'ar' ? 'العودة للوجهات' : 'Back to destinations'} onPress={() => router.replace({ pathname: '/destination', params: startPointId ? { startPointId } : {} })} />
       </View>
     );
   }

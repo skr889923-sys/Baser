@@ -66,6 +66,7 @@ function load(file) {
   if (modules.has(file)) return modules.get(file);
   const context = { exports: {}, window: dom.window, document:dom.window.document, crypto:require('node:crypto').webcrypto, console, setTimeout, clearTimeout, URLSearchParams,
     require(name) {
+      if (name === '@baser/navigation') return requireProject('./.test-build/packages/navigation/src');
       if (name === '@/lib/supabase') return { supabase: client };
       if (name.startsWith('@/')) { const base=path.join(project,'apps/admin/src',name.slice(2)); return load(fs.existsSync(base+'.ts')?base+'.ts':base+'.tsx'); }
       return requireProject(name);

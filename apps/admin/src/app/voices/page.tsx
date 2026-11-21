@@ -1,5 +1,6 @@
 'use client';
 
+import { HelpTip } from '@/components/AdminHelp';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { AlertCircle, CheckCircle2, Mic, PlayCircle, RefreshCw, Search, Square, UserPlus } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
@@ -548,6 +549,7 @@ export default function VoicesPage() {
           <div className="flex-1 min-w-0">
             <div className="flex flex-wrap items-center gap-2 mb-2">
               <h4 className="font-bold text-slate-900">{item.title}</h4>
+              <HelpTip title="تسجيل العبارة" text="اسمح باستخدام الميكروفون، ثم اقرأ النص الظاهر. اضغط «إيقاف التسجيل» لرفع المقطع. بعد الحفظ تستطيع الاستماع إليه أو إعادة تسجيله للشخصية نفسها." />
               <span className={`text-[11px] px-2 py-0.5 rounded-full font-bold border ${
                 item.priority === 'critical' ? 'bg-red-50 text-red-700 border-red-100' :
                 item.priority === 'standard' ? 'bg-sky-50 text-sky-700 border-sky-100' :
@@ -581,7 +583,7 @@ export default function VoicesPage() {
               <audio src={recording.audio_url} controls className="w-full h-9" />
             )}
             {recording && <AdminRecordActions table="voice_recordings" record={recording} label={`تسجيل ${item.title}`} disabled={recordingBusy || characterSaving || recordingsLoading}
-              fields={[{key:'audio_url',label:'رابط الملف الصوتي (HTTPS)',required:true}]}
+              fields={[{key:'audio_url',label:'رابط الملف الصوتي (HTTPS)',help:'أدخل رابط HTTPS مباشرًا للملف الذي تريد تشغيله لهذه العبارة والشخصية.',required:true}]}
               deleteNotice="سيُزال ربط العبارة بالتسجيل. يبقى الملف المرفوع لحماية أي مراجع أخرى تستخدمه."
               onSaved={row => setRecordings(current => current.map(value => value.id===row.id?row as unknown as VoiceRecording:value))}
               onDeleted={id => setRecordings(current => current.filter(value => value.id!==id))}/>}
@@ -642,7 +644,7 @@ export default function VoicesPage() {
         <div className="flex flex-wrap gap-3">
           <button disabled={uploading} onClick={() => void uploadRecording(pending)} className="px-4 py-2 rounded-lg bg-sky-700 text-white disabled:opacity-50">إعادة محاولة الحفظ</button>
           <button onClick={downloadPending} className="px-4 py-2 rounded-lg border border-sky-300">تنزيل المقطع</button>
-          <button disabled={uploading} onClick={discardPending} className="px-4 py-2 rounded-lg border border-slate-300 disabled:opacity-50">تجاهل المقطع المؤقت</button>
+          <button disabled={uploading} onClick={discardPending} className="px-4 py-2 rounded-lg border border-slate-300 disabled:opacity-50">تجاهل المقطع المؤقت</button> <HelpTip title="خيارات المقطع المؤقت" text="أعد محاولة الحفظ لربط المقطع بالعبارة، أو نزّله للاحتفاظ بنسخة. «تجاهل» يزيل المقطع المؤقت من هذه الصفحة." />
         </div>
       </div>}
       {recordingsLoading && <p role="status" className="text-slate-500">جارٍ تحميل تسجيلات الشخصية…</p>}
@@ -657,12 +659,12 @@ export default function VoicesPage() {
           <strong className="text-3xl text-emerald-700">{recordedCount}</strong>
         </div>
         <div className="bg-white border border-slate-200 rounded-2xl p-5 shadow-sm">
-          <span className="text-xs font-bold text-slate-400 block mb-2">النواقص الأساسية</span>
+          <span className="text-xs font-bold text-slate-400 block mb-2">النواقص الأساسية <HelpTip title="النواقص الأساسية" text="عدد العبارات ذات الأولوية الأساسية التي ينقصها تسجيل للشخصية المختارة. استخدم مرشح «أساسي ناقص» للوصول إليها." /></span>
           <strong className="text-3xl text-red-700">{missingCriticalCount}</strong>
           <span className="text-xs text-slate-400 mr-2">من {criticalCount}</span>
         </div>
         <div className="bg-white border border-slate-200 rounded-2xl p-5 shadow-sm">
-          <span className="text-xs font-bold text-slate-400 block mb-2">اكتمال الشخصية الحالية</span>
+          <span className="text-xs font-bold text-slate-400 block mb-2">اكتمال الشخصية الحالية <HelpTip title="اكتمال تسجيلات الشخصية" text="النسبة هي عدد العبارات المسجّلة لهذا الصوت من مجموع العبارات المطلوبة. تتغير عند تبديل الشخصية." /></span>
           <div className="flex items-center gap-3">
             <strong className="text-3xl text-sky-700">{completionPercent}%</strong>
             <div className="h-2 flex-1 rounded-full bg-slate-100 overflow-hidden">
@@ -675,7 +677,7 @@ export default function VoicesPage() {
       <div className="grid grid-cols-1 lg:grid-cols-4 gap-8">
         <aside className="space-y-6">
           <div className="bg-white rounded-2xl shadow-sm border border-slate-200 p-6">
-            <h3 className="font-bold text-lg text-slate-800 mb-4">الشخصيات الصوتية</h3>
+            <h3 className="font-bold text-lg text-slate-800 mb-4">الشخصيات الصوتية <HelpTip title="الشخصيات الصوتية" text="اختر الشخصية التي تريد تسجيل عباراتها. لكل شخصية مجموعة تسجيلات مستقلة، حتى عند قراءة النص نفسه." /></h3>
             <div className="space-y-2 mb-6">
               {characters.map(character => (
                 <div key={character.id} className="space-y-2">
@@ -705,7 +707,7 @@ export default function VoicesPage() {
 
             <form onSubmit={handleAddCharacter} className="pt-6 border-t border-slate-100 space-y-3">
               <fieldset disabled={recordingBusy || characterSaving} className="space-y-3">
-              <h4 className="text-sm font-bold text-slate-700">إضافة شخصية جديدة</h4>
+              <h4 className="text-sm font-bold text-slate-700">إضافة شخصية جديدة <HelpTip title="إضافة شخصية جديدة" text="اكتب اسمًا يسهل على الفريق تمييزه وحدّد نوع الصوت. بعد الإضافة، اختر الشخصية لتبدأ تسجيل عباراتها." /></h4>
               <input
                 type="text"
                 aria-label="اسم الشخصية الصوتية"
@@ -733,7 +735,7 @@ export default function VoicesPage() {
           </div>
 
           <div className="bg-white rounded-2xl shadow-sm border border-slate-200 p-4">
-            <h3 className="font-bold text-slate-800 mb-3">الأقسام</h3>
+            <h3 className="font-bold text-slate-800 mb-3">الأقسام <HelpTip title="الأقسام" text="اختر مجموعة العبارات المرتبطة بالمهمة. يبيّن العداد عدد العبارات المسجلة لهذه الشخصية من إجمالي عبارات المجموعة." /></h3>
             <div className="space-y-1">
               {groups.map(group => {
                 const groupRecorded = group.items.filter(item => recordingsByKey[item.key]).length;
@@ -782,7 +784,8 @@ export default function VoicesPage() {
                       className="w-full bg-slate-50 border border-slate-200 rounded-xl py-3 pr-10 pl-4 text-sm focus:outline-none focus:border-sky-500"
                     />
                   </div>
-                  <div className="flex flex-wrap gap-2">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <HelpTip title="بحث العبارات وتصفيتها" text="اكتب جزءًا من العنوان أو النص أو المصدر داخل المجموعة. اختر «الناقص» لعرض ما لم تسجله هذه الشخصية، أو «أساسي ناقص» للبدء بأهم العبارات." />
                     {[
                       { key: 'all', label: 'الكل' },
                       { key: 'missing', label: 'الناقص' },

@@ -1,5 +1,6 @@
 'use client';
 
+import { HelpTip } from '@/components/AdminHelp';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { saveRequestStatus } from '@/lib/request-status';
 import { supabase } from '@/lib/supabase';
@@ -25,36 +26,41 @@ const statusLabel: Record<ReportStatus, string> = {
 
 export default function ReportsPage() {
   const [reports, setReports] = useState<Report[]>([]);
-  const [points, setPoints] = useState<NavigationPoint[]>([]);
-  const [buildings, setBuildings] = useState<Building[]>([]);
+  const [points, setPoints] = useState<Pick<NavigationPoint, 'id' | 'name_ar'>[]>([]);
+  const [buildings, setBuildings] = useState<Pick<Building, 'id' | 'name_ar'>[]>([]);
   const [activeFilter, setActiveFilter] = useState<'all' | ReportStatus>('all');
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
   const writing = useRef(false);
+  const request = useRef(0);
+  const [readError, setReadError] = useState('');
 
   const pointsById = useMemo(() => Object.fromEntries(points.map(point => [point.id, point])), [points]);
   const buildingsById = useMemo(() => Object.fromEntries(buildings.map(building => [building.id, building])), [buildings]);
 
   const fetchData = async () => {
     setLoading(true);
-    const [{ data: reportsData, error: loadError }, { data: pointsData }, { data: buildingsData }] = await Promise.all([
+    const id = ++request.current;
+    const [reportRows, pointRows, buildingRows] = await Promise.allSettled([
       supabase.from('reports').select('*').order('created_at', { ascending: false }),
-      supabase.from('navigation_points').select('*'),
-      supabase.from('buildings').select('*'),
+      supabase.from('navigation_points').select('id,name_ar'),
+      supabase.from('buildings').select('id,name_ar'),
     ]);
-
-    if (loadError) { setError('تعذر تحميل البلاغات. تحقق من الاتصال والصلاحيات.'); setLoading(false); return; }
+    if (id !== request.current) return;
+    const reportsOk = reportRows.status === 'fulfilled' && !reportRows.value.error;
+    const pointsOk = pointRows.status === 'fulfilled' && !pointRows.value.error;
+    const buildingsOk = buildingRows.status === 'fulfilled' && !buildingRows.value.error;
+    if (reportsOk) setReports(reportRows.value.data || []);
+    setPoints(pointsOk ? pointRows.value.data || [] : []);
+    setBuildings(buildingsOk ? buildingRows.value.data || [] : []);
+    setReadError(!reportsOk ? 'تعذر تحميل البلاغات. حدّث البيانات للتحقق من القائمة.'
+      : !pointsOk || !buildingsOk ? 'تعذر تحميل بعض أسماء المواقع المرتبطة بالبلاغات. يمكنك تحديث البيانات.' : '');
     setError('');
-    setReports((reportsData || []) as Report[]);
-    setPoints((pointsData || []) as NavigationPoint[]);
-    setBuildings((buildingsData || []) as Building[]);
     setLoading(false);
   };
 
-  useEffect(() => {
-    fetchData();
-  }, []);
+  useEffect(() => { void fetchData(); return () => { request.current++; }; }, []);
 
   const updateStatus = async (id: string, status: ReportStatus) => {
     const previous = reports.find(report => report.id === id);
@@ -78,23 +84,24 @@ export default function ReportsPage() {
     if (point?.name_ar) return point.name_ar;
     if (building?.name_ar) return building.name_ar;
     if (report.latitude != null && report.longitude != null) return `${report.latitude.toFixed(5)}, ${report.longitude.toFixed(5)}`;
-    return 'غير محدد';
+    return report.building_id || report.navigation_point_id ? 'اسم الموقع غير متاح' : 'غير محدد';
   };
 
   return (
     <div className="space-y-6">
+      {readError && <p role="alert" className="rounded-xl bg-amber-50 p-4 text-amber-900">{readError}</p>}
       {error ? <p role="alert" className="rounded-xl bg-red-50 p-4 text-red-800">{error}</p> : null}
       <div className="flex items-center justify-between">
         <div>
           <h3 className="text-2xl font-bold text-slate-800">بلاغات العوائق والمخاطر</h3>
           <p className="text-sm text-slate-500 mt-1">مراجعة بلاغات الطلاب والزوار الميدانية وتحديث حالتها لفريق الصيانة والأمن.</p>
         </div>
-        <button onClick={fetchData} className="bg-white border border-slate-200 text-slate-700 font-bold px-4 py-2 rounded-xl text-sm hover:bg-slate-50">
+        <button onClick={fetchData} disabled={loading || saving} className="bg-white border border-slate-200 text-slate-700 font-bold px-4 py-2 rounded-xl text-sm hover:bg-slate-50">
           تحديث البيانات
         </button>
       </div>
 
-      <div className="flex gap-2 border-b border-slate-200 pb-3">
+      <div className="flex flex-wrap items-center gap-2 border-b border-slate-200 pb-3">
         {[
           { key: 'all', label: 'الكل' },
           { key: 'new', label: 'جديد' },
@@ -110,7 +117,7 @@ export default function ReportsPage() {
             {filter.label}
           </button>
         ))}
-      </div>
+      </div> <HelpTip title="تصفية البلاغات" text="اختر حالة لعرض البلاغات التي تحملها. «قيد المعالجة» تعني أن الفريق يتابع العائق، و«الكل» يعيد عرض جميع الحالات." />
 
       <div className="grid grid-cols-1 gap-4">
         {loading ? (
@@ -145,11 +152,12 @@ export default function ReportsPage() {
                 )}
               </div>
 
-              <div className="flex flex-row md:flex-col gap-2 shrink-0 justify-end">
+              <div className="flex flex-wrap md:flex-col gap-2 shrink-0 justify-end">
+                <HelpTip title="إجراءات معالجة البلاغ" text="«إرسال فريق الصيانة» يسجّل البلاغ قيد المعالجة. اختر «تم حل المشكلة» بعد إزالة العائق، أو «رفض البلاغ» عند إغلاقه دون معالجة، ودوّن السبب عند تحرير البلاغ." />
                 <AdminRecordActions table="reports" record={report} label={report.title || report.id} disabled={saving} deleteNotice="سيُحذف البلاغ نهائيًا ولن يظهر في متابعة صاحبه."
                   fields={[{key:'title',label:'العنوان',required:true},{key:'description',label:'الوصف',type:'textarea',required:true},
-                    {key:'report_type',label:'نوع البلاغ',type:'select',required:true,options:Object.entries(reportTypeLabel)},
-                    {key:'status',label:'الحالة',type:'select',required:true,options:Object.entries(statusLabel)},{key:'admin_note',label:'ملاحظة الإدارة',type:'textarea'}]}
+                    {key:'report_type',label:'نوع البلاغ',help:'اختر الفئة التي تصف المشكلة، مثل مصعد متعطل أو خلل في ملصق الموقع.',type:'select',required:true,options:Object.entries(reportTypeLabel)},
+                    {key:'status',label:'الحالة',help:'تظهر الحالة المحفوظة في متابعة البلاغ. اختر «قيد المعالجة» أثناء العمل و«تم الحل» بعد إزالة العائق.',type:'select',required:true,options:Object.entries(statusLabel)},{key:'admin_note',label:'ملاحظة الإدارة',help:'دوّن نتيجة المراجعة أو سبب الإغلاق ليبقى مرتبطًا بسجل البلاغ.',type:'textarea'}]}
                   onSaved={row => setReports(current => current.map(item => item.id===row.id?row as unknown as Report:item))}
                   onDeleted={id => setReports(current => current.filter(item => item.id!==id))}/>
                 {report.status === 'new' && (
@@ -184,7 +192,7 @@ export default function ReportsPage() {
           ))
         ) : (
           <div className="text-center py-20 bg-white rounded-2xl border border-slate-200 text-slate-400">
-            لا توجد بلاغات تطابق التصفية المحددة حالياً.
+            {readError ? 'لم يتسنّ تأكيد جميع بيانات القائمة.' : 'لا توجد بلاغات تطابق التصفية المحددة حالياً.'}
           </div>
         )}
       </div>

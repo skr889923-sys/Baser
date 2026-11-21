@@ -1,30 +1,22 @@
 import React from 'react';
-import MapView, { Marker, Polyline } from 'react-native-maps';
+import MapView, { Marker } from 'react-native-maps';
+import type { LocationObject } from 'expo-location';
+import type { NavigationPoint } from '@baser/types';
+import { useNavigationStore } from '../store/useNavigationStore';
+import { AppText } from './Typography';
 
-export default function MapWrapper({ location, isMapReady, setIsMapReady }: any) {
-  return (
-    <MapView
-      style={{ width: '100%', height: '100%' }}
-      initialRegion={{
-        latitude: location?.coords.latitude || 24.7136,
-        longitude: location?.coords.longitude || 46.6753,
-        latitudeDelta: 0.005,
-        longitudeDelta: 0.005,
-      }}
-      showsUserLocation={true}
-      showsMyLocationButton={true}
-      onMapReady={() => setIsMapReady(true)}
-    >
-      {isMapReady && location && (
-        <Polyline
-          coordinates={[
-            { latitude: location.coords.latitude, longitude: location.coords.longitude },
-            { latitude: location.coords.latitude + 0.001, longitude: location.coords.longitude + 0.001 }
-          ]}
-          strokeColor="#3498DB"
-          strokeWidth={6}
-        />
-      )}
-    </MapView>
-  );
+type Props = { location: LocationObject | null; destination: NavigationPoint };
+
+export default function MapWrapper({ location, destination }: Props) {
+  const ar = useNavigationStore(state => state.language === 'ar');
+  const { latitude, longitude } = destination;
+  const target = latitude != null && Number.isFinite(latitude) && Math.abs(latitude) <= 90
+    && longitude != null && Number.isFinite(longitude) && Math.abs(longitude) <= 180 ? { latitude, longitude } : null;
+  const center = location?.coords ?? target;
+  if (!center) return <AppText style={{ color: '#fff', padding: 16 }}>{ar ? 'إحداثيات الخريطة غير متاحة.' : 'Map coordinates unavailable.'}</AppText>;
+  return <MapView style={{ width: '100%', height: '100%' }}
+    initialRegion={{ latitude: center.latitude, longitude: center.longitude, latitudeDelta: 0.005, longitudeDelta: 0.005 }}
+    showsUserLocation={!!location} showsMyLocationButton={!!location}>
+    {target && <Marker coordinate={target} title={ar ? destination.name_ar : destination.name_en} />}
+  </MapView>;
 }

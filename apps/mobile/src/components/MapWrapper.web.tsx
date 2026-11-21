@@ -1,17 +1,21 @@
 import React from 'react';
-import { View, Text, StyleSheet } from 'react-native';
+import { View } from 'react-native';
+import type { NavigationPoint } from '@baser/types';
+import { AppText } from './Typography';
+import { getInterfaceTheme } from './BlindInterface';
+import { useNavigationStore } from '../store/useNavigationStore';
 
-export default function MapWrapper() {
-  return (
-    <View style={styles.webMapFallback}>
-      <Text style={styles.webMapText}>
-         الخريطة الحية تعمل على أجهزة الهاتف فقط (Live Map is only available on physical mobile devices).
-      </Text>
-    </View>
-  );
+export default function MapWrapper({ destination }: { destination: NavigationPoint }) {
+  const { language, isHighContrast } = useNavigationStore();
+  const theme = getInterfaceTheme(isHighContrast);
+  const { latitude, longitude } = destination;
+  const hasCoordinates = latitude != null && longitude != null && Math.abs(latitude) <= 90 && Math.abs(longitude) <= 180;
+  return <View style={{ padding: 16, backgroundColor: theme.backgroundRaised }}>
+    <AppText style={{ color: theme.text, textAlign: 'center' }}>{hasCoordinates
+      ? (language === 'ar' ? 'إحداثيات الوجهة' : 'Destination coordinates')
+      : (language === 'ar' ? 'إحداثيات الوجهة غير متاحة.' : 'Destination coordinates unavailable.')}</AppText>
+    {hasCoordinates && <AppText style={{ color: theme.textMuted, textAlign: 'center', writingDirection: 'ltr' }}>
+      {latitude.toFixed(5)}, {longitude.toFixed(5)}
+    </AppText>}
+  </View>;
 }
-
-const styles = StyleSheet.create({
-  webMapFallback: { width: '100%', padding: 20, backgroundColor: '#2C3E50', borderRadius: 16, marginBottom: 20, alignItems: 'center' },
-  webMapText: { color: '#BDC3C7', fontSize: 14, textAlign: 'center' },
-});

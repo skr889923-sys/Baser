@@ -1,7 +1,8 @@
 'use client';
 
+import { HelpTip } from '@/components/AdminHelp';
 import Link from 'next/link';
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { usePathname, useRouter } from 'next/navigation';
 import type { User } from '@supabase/supabase-js';
 import type { LucideIcon } from 'lucide-react';
@@ -36,6 +37,7 @@ type NavItem = {
   href: string;
   label: string;
   description: string;
+  guide: string;
   icon: LucideIcon;
 };
 
@@ -43,32 +45,32 @@ const navSections: Array<{ title: string; items: NavItem[] }> = [
   {
     title: 'المشهد التشغيلي',
     items: [
-      { href: '/', label: 'لوحة التحكم', description: 'المؤشرات والمهام الحالية', icon: LayoutDashboard },
+      { href: '/', label: 'لوحة التحكم', description: 'المؤشرات والمهام الحالية', guide: 'اضغط على بطاقة لفتح السجلات التي تكوّن عددها. استخدم تحديث البيانات لاستعادة آخر الأعداد المتاحة لحسابك.', icon: LayoutDashboard },
     ],
   },
   {
     title: 'بناء شبكة الملاحة',
     items: [
-      { href: '/networks', label: 'شبكات الحرم', description: 'المسح والمعاينة والنشر', icon: MapPinned },
-      { href: '/maps', label: 'محرر الخريطة', description: 'رسم النقاط والمسارات', icon: Map },
-      { href: '/buildings', label: 'المباني', description: 'الكليات والمرافق', icon: Building2 },
-      { href: '/points', label: 'نقاط التوجيه', description: 'العقد والتعليمات', icon: MapPinned },
-      { href: '/routes', label: 'المسارات', description: 'الربط والخطوات', icon: Navigation },
-      { href: '/qrs', label: 'رموز QR', description: 'الطباعة والتوزيع', icon: QrCode },
+      { href: '/networks', label: 'شبكات الحرم', description: 'المسح والمعاينة والنشر', guide: 'استورد مخطط شبكة الحرم، ثم راجع كل ممر ومعاينته الميدانية. جرّب الرحلة إلى مبنى قبل حفظ المسودة أو نشرها للإرشاد.', icon: MapPinned },
+      { href: '/maps', label: 'محرر الخريطة', description: 'رسم النقاط والمسارات', guide: 'أضف نقطة في مكانها على الخريطة أو اربط نقطتين بمسار. بعد الرسم، افتح قسم المسارات لتقسيم الرحلة إلى خطوات عند الانعطافات.', icon: Map },
+      { href: '/buildings', label: 'المباني', description: 'الكليات والمرافق', guide: 'سجّل المبنى باسمه ورمزه إن طُلب، ثم اربط به المداخل والمرافق من قسم نقاط التوجيه. استخدم حالة الظهور للتحكم في إتاحته في التطبيق.', icon: Building2 },
+      { href: '/points', label: 'نقاط التوجيه', description: 'العقد والتعليمات', guide: 'أضف المكان الذي يمكن للزائر التعرف عليه، مثل مدخل أو مصعد. حدّد المبنى والطابق، ثم اكتب ما يسمعه الزائر عند الوصول.', icon: MapPinned },
+      { href: '/routes', label: 'المسارات', description: 'الربط والخطوات', guide: 'اختر نقطتي البداية والنهاية وحدّد اتجاه السير الذي تحققت منه في الموقع. بعد الحفظ، افتح «تعديل» لإضافة الخطوات ومراجعة ترتيبها.', icon: Navigation },
+      { href: '/qrs', label: 'رموز QR', description: 'الطباعة والتوزيع', guide: 'اختر نقطة التوجيه، وأنشئ لها رمزًا، ثم اطبع الملصق وثبّته عند تلك النقطة. امسحه بالتطبيق وتأكد أن الاسم المنطوق يطابق المكان.', icon: QrCode },
     ],
   },
   {
     title: 'الأمن والاستجابة',
     items: [
-      { href: '/emergency', label: 'طوارئ SOS', description: 'طلبات المساعدة المباشرة', icon: ShieldAlert },
-      { href: '/reports', label: 'بلاغات العوائق', description: 'متابعة الصيانة', icon: AlertTriangle },
+      { href: '/emergency', label: 'طوارئ SOS', description: 'طلبات المساعدة المباشرة', guide: 'افتح طلب المساعدة واقرأ وصف المكان. سجّل الاستلام، ثم وصول الفريق إلى المستخدم، وأغلق الطلب بعد إتمام المساعدة.', icon: ShieldAlert },
+      { href: '/reports', label: 'بلاغات العوائق', description: 'متابعة الصيانة', guide: 'راجع وصف العائق وموقعه، ثم حدّث الحالة مع تقدّم المعالجة. تساعدك التصفية على فصل البلاغات الجديدة عن المحلولة.', icon: AlertTriangle },
     ],
   },
   {
     title: 'إدارة النظام',
     items: [
-      { href: '/voices', label: 'التعليق الصوتي', description: 'الأصوات والعبارات', icon: Mic2 },
-      { href: '/users', label: 'فريق التشغيل', description: 'المستخدمون والصلاحيات', icon: Users },
+      { href: '/voices', label: 'التعليق الصوتي', description: 'الأصوات والعبارات', guide: 'اختر شخصية صوتية ومجموعة عبارات، ثم سجّل النص الظاهر واستمع إليه بعد الحفظ. يعرض كل صوت نسبة اكتمال تسجيلاته.', icon: Mic2 },
+      { href: '/users', label: 'فريق التشغيل', description: 'المستخدمون والصلاحيات', guide: 'اربط الحساب المسجّل بدوره في فريق التشغيل. راجع البريد والدور قبل الحفظ لأنهما يحددان الشخص والأقسام التي يمكنه فتحها.', icon: Users },
     ],
   },
 ];
@@ -86,6 +88,8 @@ export default function AdminShell({ children }: { children: React.ReactNode }) 
   const [role, setRole] = useState<UserRole | null>(null);
   const [checking, setChecking] = useState(true);
   const [accessError, setAccessError] = useState('');
+  const verifiedUserId = useRef<string | null>(null);
+  const identityVersion = useRef(0);
   const [authRevision, setAuthRevision] = useState(0);
   const [user, setUser] = useState<User | null>(null);
   const [isDrawerOpen, setIsDrawerOpen] = useState(false);
@@ -97,8 +101,12 @@ export default function AdminShell({ children }: { children: React.ReactNode }) 
   );
 
   useEffect(() => {
-    const { data } = supabase.auth.onAuthStateChange(() => {
-      setRole(null); setUser(null); setChecking(true);
+    const { data } = supabase.auth.onAuthStateChange((_event, session) => {
+      identityVersion.current++;
+      if (!session || session.user.id !== verifiedUserId.current) {
+        verifiedUserId.current = null;
+        setRole(null); setUser(null); setChecking(true);
+      }
       setAuthRevision(value => value + 1);
     });
     return () => data.subscription.unsubscribe();
@@ -107,14 +115,18 @@ export default function AdminShell({ children }: { children: React.ReactNode }) 
   useEffect(() => {
     if (pathname === '/login') return;
     let current = true;
-    setChecking(true); setAccessError('');
+    const version = identityVersion.current;
+    const valid = () => current && version === identityVersion.current;
+    if (!verifiedUserId.current) setChecking(true);
+    setAccessError('');
     getAdminIdentity(supabase).then(identity => {
-      if (!current) return;
+      if (!valid()) return;
+      verifiedUserId.current = identity?.user.id ?? null;
       if (!identity) { setUser(null); setRole(null); router.replace('/login'); return; }
       setUser(identity.user); setRole(identity.role);
     }).catch(cause => {
-      if (current) { setRole(null); setAccessError(cause instanceof Error ? cause.message : 'تعذر التحقق من الصلاحيات.'); }
-    }).finally(() => { if (current) setChecking(false); });
+      if (valid()) { verifiedUserId.current = null; setRole(null); setUser(null); setAccessError(cause instanceof Error ? cause.message : 'تعذر التحقق من الصلاحيات.'); }
+    }).finally(() => { if (valid()) setChecking(false); });
     return () => { current = false; };
   }, [pathname, authRevision, router]);
 
@@ -227,30 +239,32 @@ export default function AdminShell({ children }: { children: React.ReactNode }) 
                 const active = isActivePath(pathname, item.href);
 
                 return (
-                  <Link
-                    key={item.href}
-                    href={item.href}
-                    aria-current={active ? 'page' : undefined}
-                    className={`group flex items-center gap-3 rounded-2xl px-3 py-3.5 active:scale-[0.99] ${
-                      active
-                        ? 'bg-[#dff1ef] text-[#102c2f] shadow-[0_14px_35px_rgba(0,0,0,0.18)]'
-                        : 'text-slate-300 hover:bg-white/[0.07] hover:text-white'
-                    }`}
-                  >
-                    <span
-                      className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl ${
-                        active ? 'bg-white text-[#23887f]' : 'bg-white/[0.045] text-slate-500 group-hover:text-[#8bd2cc]'
+                  <div key={item.href} className="nav-help-row">
+                    <Link
+                      href={item.href}
+                      aria-current={active ? 'page' : undefined}
+                      className={`group flex min-w-0 flex-1 items-center gap-3 rounded-2xl px-3 py-3.5 active:scale-[0.99] ${
+                        active
+                          ? 'bg-[#dff1ef] text-[#102c2f] shadow-[0_14px_35px_rgba(0,0,0,0.18)]'
+                          : 'text-slate-300 hover:bg-white/[0.07] hover:text-white'
                       }`}
                     >
-                      <Icon className="h-[18px] w-[18px]" strokeWidth={2.1} />
-                    </span>
-                    <span className="min-w-0">
-                      <span className="block truncate text-sm font-black">{item.label}</span>
-                      <span className={`mt-0.5 block truncate text-[11px] font-semibold ${active ? 'text-slate-600' : 'text-slate-600 group-hover:text-slate-400'}`}>
-                        {item.description}
+                      <span
+                        className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl ${
+                          active ? 'bg-white text-[#23887f]' : 'bg-white/[0.045] text-slate-500 group-hover:text-[#8bd2cc]'
+                        }`}
+                      >
+                        <Icon className="h-[18px] w-[18px]" strokeWidth={2.1} />
                       </span>
-                    </span>
-                  </Link>
+                      <span className="min-w-0">
+                        <span className="block truncate text-sm font-black">{item.label}</span>
+                        <span className={`mt-0.5 block truncate text-[11px] font-semibold ${active ? 'text-slate-600' : 'text-slate-600 group-hover:text-slate-400'}`}>
+                          {item.description}
+                        </span>
+                      </span>
+                    </Link>
+                    <HelpTip title={`قسم ${item.label}`} text={item.guide} />
+                  </div>
                 );
               })}
             </div>
@@ -319,6 +333,7 @@ export default function AdminShell({ children }: { children: React.ReactNode }) 
                   <h1 className="truncate text-base font-black tracking-tight text-slate-950 sm:text-lg">
                     {currentPage?.label || 'لوحة التحكم'}
                   </h1>
+                  {currentPage && <HelpTip key={currentPage.href} title={currentPage.label} text={currentPage.guide} />}
                 </div>
                 <p className="mt-0.5 hidden truncate text-xs font-semibold text-slate-500 sm:block">
                   جامعة قناة السويس · نظام الملاحة الداخلية
@@ -344,6 +359,7 @@ export default function AdminShell({ children }: { children: React.ReactNode }) 
               <button
                 type="button"
                 onClick={handleLogout}
+                aria-label="تسجيل الخروج"
                 className="inline-flex min-h-10 items-center gap-2 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-black text-slate-700 shadow-sm hover:border-slate-300 hover:bg-slate-50 active:scale-[0.98]"
               >
                 <LogOut className="h-4 w-4" />

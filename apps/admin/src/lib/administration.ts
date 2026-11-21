@@ -4,7 +4,7 @@ import type { UserRole } from '@baser/types';
 export const isAdministrator = (role: UserRole | null) => role === 'super_admin' || role === 'university_admin';
 export type ManagedTable = 'buildings' | 'qr_codes' | 'reports' | 'emergency_requests' | 'profiles' | 'voice_characters' | 'voice_recordings' | 'campus_networks';
 export type ManagedRecord = { id: string; [key: string]: unknown };
-export type RecordField = { key: string; label: string; type?: 'text' | 'textarea' | 'number' | 'select'; required?: boolean; options?: [string, string][] };
+export type RecordField = { key: string; label: string; help?: string; type?: 'text' | 'textarea' | 'number' | 'select'; required?: boolean; options?: [string, string][] };
 export const roleOptions: [string, string][] = [['super_admin','مدير النظام'],['university_admin','إداري الجامعة'],['building_manager','مشرف مبنى'],['support_agent','الدعم'],['security_staff','الأمن'],['student','طالب']];
 
 export function administrationError(cause: unknown): string {

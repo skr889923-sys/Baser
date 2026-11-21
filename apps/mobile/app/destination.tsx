@@ -1,8 +1,9 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { FlatList, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { FlatList, StyleSheet, TextInput, TouchableOpacity, View } from 'react-native';
+import { AppText as Text } from '../src/components/Typography';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useNavigationStore } from '../src/store/useNavigationStore';
-import SupabaseService from '../src/services/SupabaseService';
+import SupabaseService, { type LocatedPoint } from '../src/services/SupabaseService';
 import { NavigationPoint } from '@baser/types';
 import VoiceService from '../src/services/VoiceService';
 import {
@@ -14,11 +15,11 @@ import {
   surfaceStyle,
 } from '../src/components/BlindInterface';
 
-type CategoryFilter = 'all' | 'college' | 'restroom' | 'elevator' | 'ramp' | 'services';
+type CategoryFilter = 'all' | 'building' | 'restroom' | 'elevator' | 'ramp' | 'services';
 
 const categories: Array<{ key: CategoryFilter; ar: string; en: string; code: string }> = [
   { key: 'all', ar: 'الكل', en: 'All', code: 'ALL' },
-  { key: 'college', ar: 'الكليات', en: 'Colleges', code: 'COL' },
+  { key: 'building', ar: 'داخل المباني', en: 'In buildings', code: 'BLD' },
   { key: 'elevator', ar: 'المصاعد', en: 'Elevators', code: 'LFT' },
   { key: 'restroom', ar: 'دورات المياه', en: 'Restrooms', code: 'WC' },
   { key: 'ramp', ar: 'المنحدرات', en: 'Ramps', code: 'RMP' },
@@ -43,26 +44,30 @@ export default function DestinationScreen() {
 
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedCategory, setSelectedCategory] = useState<CategoryFilter>('all');
-  const [points, setPoints] = useState<NavigationPoint[]>([]);
+  const [points, setPoints] = useState<LocatedPoint[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
 
+  const request = useRef(0);
   const loadPoints = useCallback(async () => {
+    const version = ++request.current;
     setLoading(true);
     setError('');
     try {
       const data = await SupabaseService.getNavigationPoints();
-      setPoints(data);
+      if (version === request.current) setPoints(data);
     } catch (loadError) {
-      console.error(loadError);
+      if (version !== request.current) return;
+      setPoints([]);
       setError(language === 'ar' ? 'تعذر تحميل الوجهات.' : 'Could not load destinations.');
     } finally {
-      setLoading(false);
+      if (version === request.current) setLoading(false);
     }
   }, [language]);
 
   useEffect(() => {
-    loadPoints();
+    void loadPoints();
+    return () => { request.current++; };
   }, [loadPoints]);
 
   useEffect(() => {
@@ -77,7 +82,7 @@ export default function DestinationScreen() {
     return points.filter(point => {
       const categoryMatch =
         selectedCategory === 'all' ||
-        (selectedCategory === 'college' && (point.type === 'entrance' || point.type === 'hall' || point.building_id !== null)) ||
+        (selectedCategory === 'building' && Boolean(point.building_id)) ||
         (selectedCategory === 'restroom' && point.type === 'restroom') ||
         (selectedCategory === 'elevator' && point.type === 'elevator') ||
         (selectedCategory === 'ramp' && point.type === 'ramp') ||
@@ -87,6 +92,7 @@ export default function DestinationScreen() {
       const searchText = [
         point.name_ar,
         point.name_en,
+        point.building?.name_ar, point.building?.name_en, point.building?.code,
         point.description_ar || '',
         point.description_en || '',
       ].join(' ').toLowerCase();
@@ -234,7 +240,7 @@ export default function DestinationScreen() {
                   {language === 'ar' ? item.name_ar : item.name_en}
                 </Text>
                 <Text style={[styles.pointDescription, { color: theme.textMuted }]} numberOfLines={2}>
-                  {language === 'ar' ? item.description_ar : item.description_en}
+                  {[language === 'ar' ? item.building?.name_ar : item.building?.name_en, language === 'ar' ? item.description_ar : item.description_en].filter(Boolean).join(' · ')}
                 </Text>
               </View>
             </TouchableOpacity>

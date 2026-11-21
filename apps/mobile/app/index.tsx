@@ -10,12 +10,11 @@ import {
   PrimaryButton,
   ScreenShell,
   SectionHeader,
-  StatusPill,
 } from '../src/components/BlindInterface';
 
 export default function WelcomeScreen() {
   const router = useRouter();
-  const { language, setLanguage, isHighContrast, isMuted } = useNavigationStore();
+  const { language, setLanguage, isHighContrast } = useNavigationStore();
   const theme = getInterfaceTheme(isHighContrast);
 
   useEffect(() => {
@@ -43,31 +42,18 @@ export default function WelcomeScreen() {
     <ScreenShell highContrast={isHighContrast}>
       <HeroPanel
         theme={theme}
-        eyebrow={language === 'ar' ? 'ملاحة تُسمع وتُحس' : 'Navigation you can hear and feel'}
-        title={language === 'ar' ? 'المكان أوضح عندما ينطق' : 'A clearer place, spoken aloud'}
+        eyebrow={language === 'ar' ? 'بصيره · دليل الحرم' : 'Baseera · Campus guide'}
+        title={language === 'ar' ? 'دليلك الصوتي داخل الحرم' : 'Your voice guide on campus'}
         subtitle={
           language === 'ar'
-            ? 'بصيره يحوّل نقاط المكان إلى تعليمات صوتية ولمسية مختصرة، من المدخل حتى الوجهة.'
-            : 'Baseera turns place anchors into concise spoken and haptic guidance, from entrance to destination.'
+            ? 'امسح ملصق الموقع، واختر وجهتك، وتابع الإرشادات بالصوت والاهتزاز.'
+            : 'Scan a location tag, choose your destination and follow spoken directions with vibration cues.'
         }
         code="B01"
       />
 
-      <View style={styles.statusRow}>
-        <StatusPill
-          theme={theme}
-          tone={isMuted ? 'danger' : 'success'}
-          text={isMuted ? (language === 'ar' ? 'الصوت مكتوم' : 'Voice muted') : (language === 'ar' ? 'الصوت نشط' : 'Voice active')}
-        />
-        <StatusPill
-          theme={theme}
-          text={language === 'ar' ? 'عربي / English' : 'Arabic / English'}
-        />
-      </View>
-
       <SectionHeader
         theme={theme}
-        eyebrow={language === 'ar' ? 'الإعداد الأول' : 'First setup'}
         title={language === 'ar' ? 'اختر لغة الإرشاد' : 'Choose guidance language'}
       />
 
@@ -112,21 +98,15 @@ export default function WelcomeScreen() {
 }
 
 const styles = StyleSheet.create({
-  statusRow: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 8,
-    marginBottom: 22,
-  },
   languageGrid: {
     flexDirection: 'row',
     flexWrap: 'wrap',
-    gap: 12,
+    columnGap: 12,
     marginBottom: 12,
   },
   languageCell: {
     flexGrow: 1,
-    flexBasis: 160,
-    minWidth: 150,
+    flexBasis: 250,
+    minWidth: 0,
   },
 });

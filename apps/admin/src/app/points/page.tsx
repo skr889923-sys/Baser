@@ -1,5 +1,7 @@
 'use client';
 
+import { HelpTip, HelpField } from '@/components/AdminHelp';
+import { pointHelp } from '@/lib/navigation-help';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import type { NavigationPoint, Building, Floor } from '@baser/types';
 import { MapPin, Plus, RefreshCw, Trash2, Edit2, Volume2 } from 'lucide-react';
@@ -39,6 +41,7 @@ export default function PointsPage() {
   const [showForm, setShowForm] = useState(false);
   const [editing, setEditing] = useState<NavigationPoint | null>(null);
   const [draft, setDraft] = useState(emptyPointDraft);
+  const [editorReady, setEditorReady] = useState(false);
   const busy = useRef(false);
   const request = useRef(0);
   const openedFromMap = useRef(false);
@@ -46,7 +49,7 @@ export default function PointsPage() {
 
   const fetchData = useCallback(async () => {
     const currentRequest = ++request.current;
-    setLoading(true); setError(null);
+    setLoading(true); setEditorReady(false); setError(null);
     try {
       let query = supabase.from('navigation_points').select('*, building:buildings(name_ar)').order('created_at', { ascending: false });
       if (selectedBuilding !== 'all') query = query.eq('building_id', selectedBuilding);
@@ -56,8 +59,15 @@ export default function PointsPage() {
         supabase.from('floors').select('*').order('floor_number', { ascending: true }),
       ]);
       if (currentRequest !== request.current) return;
-      if (bResult.error || pResult.error || fResult.error) throw new Error('تعذر تحميل النقاط والمباني والطوابق. أعد المحاولة.');
-      setBuildings(bResult.data || []); setPoints(pResult.data || []); setFloors(fResult.data || []);
+      if (!bResult.error) setBuildings(bResult.data || []);
+      if (!fResult.error) setFloors(fResult.data || []);
+      if (pResult.error) {
+        setPoints([]);
+        throw new Error('تعذر تحميل قائمة النقاط. أعد المحاولة.');
+      }
+      setPoints(pResult.data || []);
+      if (bResult.error || fResult.error) throw new Error('تعذر تحميل قائمة المباني أو الطوابق. حدّث البيانات لاستكمال تحرير النقاط.');
+      setEditorReady(true);
     } catch (cause) {
       if (currentRequest === request.current) setError(pointWriteError(cause));
     } finally {
@@ -104,7 +114,7 @@ export default function PointsPage() {
 
   const handleSave = async (event: React.FormEvent) => {
     event.preventDefault();
-    if (busy.current || loading) return;
+    if (busy.current || loading || !editorReady) return;
     busy.current = true; setSaving(true); setError(null); setMessage(null);
     try {
       await requireMapEditorAccess(supabase);
@@ -149,7 +159,8 @@ export default function PointsPage() {
         </div>
         <div className="flex gap-3">
           <button onClick={fetchData} disabled={saving || loading} aria-label="تحديث النقاط" className="p-2 border border-slate-300 rounded-lg text-slate-600 hover:bg-slate-50 disabled:opacity-50"><RefreshCw className={`w-5 h-5 ${loading ? 'animate-spin' : ''}`} /></button>
-          <button onClick={() => openForm(null)} disabled={saving || loading} className="bg-indigo-600 text-white px-4 py-2 rounded-lg font-medium flex items-center gap-2 hover:bg-indigo-700 disabled:opacity-50"><Plus className="w-5 h-5" />إضافة نقطة جديدة</button>
+          <button onClick={() => openForm(null)} disabled={saving || loading || !editorReady || showForm} className="bg-indigo-600 text-white px-4 py-2 rounded-lg font-medium flex items-center gap-2 hover:bg-indigo-700 disabled:opacity-50"><Plus className="w-5 h-5" />إضافة نقطة جديدة</button>
+          <HelpTip title="إضافة نقطة" text="أضف سجلًا لكل مكان يحتاج المستخدم إلى تمييزه في الرحلة، مثل باب أو تقاطع أو مصعد. استعمل الاسم نفسه عند ربطه بمسار أو ملصق." />
         </div>
       </div>
       {error && <p role="alert" className="bg-red-50 text-red-800 border border-red-200 rounded-lg p-3">{error}</p>}
@@ -157,27 +168,27 @@ export default function PointsPage() {
 
       {showForm && <form ref={editorRef} onSubmit={handleSave} className="bg-white p-6 rounded-2xl shadow-sm border border-slate-200">
         <h2 className="text-xl font-bold mb-6">{editing ? `تعديل النقطة: ${editing.name_ar}` : 'إضافة نقطة ملاحية'}</h2>
-        <fieldset disabled={saving || loading} className="grid grid-cols-1 md:grid-cols-2 gap-5">
-          <label className="block text-sm font-medium text-slate-700">المبنى
-            <select value={draft.building_id} onChange={e => change('building_id', e.target.value)} className={fieldClass}>
+        <fieldset disabled={saving || loading || !editorReady} className="grid grid-cols-1 md:grid-cols-2 gap-5">
+          <HelpField className="block text-sm font-medium text-slate-700" label="المبنى" help={pointHelp.building_id}>
+              <select value={draft.building_id} onChange={e => change('building_id', e.target.value)} className={fieldClass}>
               <option value="">نقطة خارجية / دون مبنى</option>{buildings.map(b => <option key={b.id} value={b.id}>{b.name_ar}</option>)}
             </select>
-          </label>
-          <label className="block text-sm font-medium text-slate-700">الطابق
-            <select disabled={!draft.building_id} value={draft.floor_id} onChange={e => change('floor_id', e.target.value)} className={fieldClass}>
+          </HelpField>
+          <HelpField className="block text-sm font-medium text-slate-700" label="الطابق" help={pointHelp.floor_id}>
+              <select disabled={!draft.building_id} value={draft.floor_id} onChange={e => change('floor_id', e.target.value)} className={fieldClass}>
               <option value="">دون طابق محدد</option>{floors.filter(f => f.building_id === draft.building_id).map(f => <option key={f.id} value={f.id}>{f.name_ar}</option>)}
             </select>
-          </label>
-          <label className="block text-sm font-medium text-slate-700">نوع النقطة *
-            <select required value={draft.type} onChange={e => change('type', e.target.value)} className={fieldClass}>{pointTypes.map(([type, label]) => <option key={type} value={type}>{label}</option>)}</select>
-          </label>
-          {fields.map(field => <label key={field.key} className={`block text-sm font-medium text-slate-700 ${field.key.startsWith('audio_') ? 'md:col-span-2' : ''}`}>{field.label}
+          </HelpField>
+          <HelpField className="block text-sm font-medium text-slate-700" label="نوع النقطة *" help={pointHelp.type}>
+              <select required value={draft.type} onChange={e => change('type', e.target.value)} className={fieldClass}>{pointTypes.map(([type, label]) => <option key={type} value={type}>{label}</option>)}</select>
+          </HelpField>
+          {fields.map(field => <HelpField key={field.key} label={field.label} help={pointHelp[field.key]} className={`block text-sm font-medium text-slate-700 ${field.key.startsWith('audio_') ? 'md:col-span-2' : ''}`}>
             {field.multiline
               ? <textarea name={field.key} rows={2} dir={field.dir} value={String(draft[field.key])} onChange={e => change(field.key, e.target.value)} className={fieldClass} />
               : <input name={field.key} required={field.required} type={field.numeric ? 'number' : 'text'} step={field.numeric ? 'any' : undefined} min={field.min} max={field.max} dir={field.dir} value={String(draft[field.key])} onChange={e => change(field.key, e.target.value)} className={fieldClass} />}
-          </label>)}
+          </HelpField>)}
           <p className="md:col-span-2 text-sm text-slate-500">أدخل كل زوج من الإحداثيات معًا، أو اتركه فارغًا إذا لم يُحدّد الموقع بعد.</p>
-          <div className="md:col-span-2 flex flex-wrap gap-5 text-sm">{flags.map(([key, label]) => <label key={key} className="flex items-center gap-2"><input type="checkbox" checked={Boolean(draft[key])} onChange={e => change(key, e.target.checked)} />{label}</label>)}</div>
+          <div className="md:col-span-2 flex flex-wrap gap-5 text-sm">{flags.map(([key, label]) => <span key={key} className="inline-flex items-center gap-1"><label className="flex items-center gap-2"><input type="checkbox" checked={Boolean(draft[key])} onChange={e => change(key, e.target.checked)} />{label}</label><HelpTip title={label} text={pointHelp[key]} /></span>)}</div>
           <div className="md:col-span-2 flex justify-end gap-3 border-t pt-5">
             <button type="button" onClick={closeForm} className="px-6 py-2.5 border border-slate-300 text-slate-700 rounded-lg hover:bg-slate-50 font-medium">إلغاء</button>
             <button type="submit" className="px-6 py-2.5 bg-indigo-600 text-white rounded-lg hover:bg-indigo-700 font-medium disabled:opacity-50">{saving ? 'جارٍ الحفظ…' : editing ? 'حفظ التعديلات' : 'حفظ النقطة الملاحية'}</button>
@@ -186,24 +197,24 @@ export default function PointsPage() {
       </form>}
 
       <div className="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden">
-        <label className="p-4 border-b border-slate-200 bg-slate-50 flex flex-wrap items-center gap-4 font-bold text-slate-700">تصفية حسب المبنى:
-          <select disabled={saving || showForm} value={selectedBuilding} onChange={e => setSelectedBuilding(e.target.value)} className="border border-slate-300 rounded-lg px-3 py-1.5 outline-none min-w-48 bg-white">
+        <HelpField className="p-4 border-b border-slate-200 bg-slate-50 flex flex-wrap items-center gap-4 font-bold text-slate-700" label="تصفية حسب المبنى:" help="اختر مبنى لعرض نقاطه فقط. أعد الاختيار إلى «جميع المباني» لرؤية النقاط الخارجية أيضًا.">
+              <select disabled={saving || showForm} value={selectedBuilding} onChange={e => setSelectedBuilding(e.target.value)} className="border border-slate-300 rounded-lg px-3 py-1.5 outline-none min-w-48 bg-white">
             <option value="all">جميع المباني</option>{buildings.map(b => <option key={b.id} value={b.id}>{b.name_ar}</option>)}
           </select>
-        </label>
+        </HelpField>
         <div className="overflow-x-auto">
           <table className="w-full text-right">
-            <thead className="bg-white border-b border-slate-200 text-slate-500 font-medium text-sm"><tr><th className="p-4">الاسم والنوع</th><th className="p-4">المبنى</th><th className="p-4 w-1/3">الوصف الصوتي (عربي)</th><th className="p-4 text-center">الحالة</th><th className="p-4 text-center">الإجراءات</th></tr></thead>
+            <thead className="bg-white border-b border-slate-200 text-slate-500 font-medium text-sm"><tr><th className="p-4">الاسم والنوع</th><th className="p-4">المبنى</th><th className="p-4 w-1/3">الوصف الصوتي (عربي)</th><th className="p-4 text-center">الحالة <HelpTip title="حالة النقطة" text={pointHelp.is_active} /></th><th className="p-4 text-center">الإجراءات <HelpTip title="تعديل النقطة أو حذفها" text="استخدم القلم لتحرير بيانات النقطة. إذا كانت مرتبطة برمز أو مسار، راجع ارتباطاتها قبل الحذف أو عطّلها مؤقتًا." /></th></tr></thead>
             <tbody className="divide-y divide-slate-100">
               {loading ? <tr><td colSpan={5} className="p-8 text-center text-slate-500">جارٍ التحميل…</td></tr>
                 : points.length === 0 ? <tr><td colSpan={5} className="p-8 text-center text-slate-500">{error ? 'تعذر تأكيد بيانات القائمة.' : 'لا توجد نقاط مسجلة.'}</td></tr>
                 : points.map(point => <tr key={point.id} className="hover:bg-slate-50 transition-colors">
                   <td className="p-4"><div className="font-bold text-slate-800">{point.name_ar}</div><div className="text-xs text-indigo-600 font-bold mt-1 px-2 py-0.5 bg-indigo-50 inline-block rounded-md">{pointTypes.find(([type]) => type === point.type)?.[1] || point.type}</div></td>
-                  <td className="p-4 text-slate-800">{point.building?.name_ar || 'دون مبنى'}</td>
+                  <td className="p-4 text-slate-800">{point.building?.name_ar || (point.building_id ? 'اسم المبنى غير متاح' : 'دون مبنى')}</td>
                   <td className="p-4"><div className="flex items-start gap-2"><Volume2 className="w-4 h-4 text-slate-400 mt-1 shrink-0" /><p className="text-sm text-slate-600 line-clamp-2" title={point.audio_instruction_ar}>{point.audio_instruction_ar || 'لم يُحدّد التوجيه الصوتي'}</p></div></td>
                   <td className="p-4 text-center"><button disabled={saving || showForm} onClick={() => toggleActive(point)} aria-label={`${point.is_active ? 'تعطيل' : 'تفعيل'} ${point.name_ar}`} className={`px-3 py-1 text-xs font-bold rounded-full border disabled:opacity-50 ${point.is_active ? 'bg-green-50 text-green-700 border-green-200' : 'bg-slate-100 text-slate-500 border-slate-300'}`}>{point.is_active ? 'مُفعّل' : 'مُعطّل'}</button></td>
                   <td className="p-4"><div className="flex justify-center gap-2">
-                    <button disabled={saving} onClick={() => openForm(point)} aria-label={`تعديل ${point.name_ar}`} title="تعديل النقطة" className="p-2 text-indigo-600 hover:bg-indigo-50 rounded-lg transition-colors disabled:opacity-50"><Edit2 className="w-4 h-4" /></button>
+                    <button disabled={saving || !editorReady || showForm} onClick={() => openForm(point)} aria-label={`تعديل ${point.name_ar}`} title="تعديل النقطة" className="p-2 text-indigo-600 hover:bg-indigo-50 rounded-lg transition-colors disabled:opacity-50"><Edit2 className="w-4 h-4" /></button>
                     <button disabled={saving || showForm} onClick={() => handleDelete(point)} aria-label={`حذف ${point.name_ar}`} title="حذف النقطة" className="p-2 text-red-600 hover:bg-red-50 rounded-lg transition-colors disabled:opacity-50"><Trash2 className="w-4 h-4" /></button>
                   </div></td>
                 </tr>)}

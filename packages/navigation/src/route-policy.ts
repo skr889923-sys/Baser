@@ -12,9 +12,13 @@ export function isRouteEligible(route: Route, preference: RouteType): boolean {
   return true;
 }
 
-export function selectBestRoute(routes: Route[], preference: RouteType): Route | null {
+export function rankedRoutes(routes: Route[], preference: RouteType): Route[] {
   return routes.filter(route => isRouteEligible(route, preference))
-    .sort((a, b) => a.distance_meters - b.distance_meters || a.id.localeCompare(b.id))[0] ?? null;
+    .sort((a, b) => a.distance_meters - b.distance_meters || a.id.localeCompare(b.id));
+}
+
+export function selectBestRoute(routes: Route[], preference: RouteType): Route | null {
+  return rankedRoutes(routes, preference)[0] ?? null;
 }
 
 export function canStartNavigation(route: Route, steps: RouteStep[], preference: RouteType): boolean {

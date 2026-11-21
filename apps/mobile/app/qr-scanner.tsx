@@ -1,296 +1,248 @@
-import React, { useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
-import { useRouter } from 'expo-router';
-import { CameraView, useCameraPermissions } from 'expo-camera';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { ActivityIndicator, AppState, Linking, StyleSheet, View } from 'react-native';
+import { AppText as Text } from '../src/components/Typography';
+import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
+import type { NavigationPoint } from '@baser/types';
 import { useNavigationStore } from '../src/store/useNavigationStore';
 import SupabaseService from '../src/services/SupabaseService';
 import VoiceService from '../src/services/VoiceService';
 import HapticsService from '../src/services/HapticsService';
-import { NavigationPoint } from '@baser/types';
-import {
-  getInterfaceTheme,
-  PrimaryButton,
-  ScreenShell,
-  SignalGlyph,
-  StatusPill,
-  surfaceStyle,
-} from '../src/components/BlindInterface';
+import ScannerCamera from '../src/components/ScannerCamera';
+import type { ActiveCamera, CameraChoice, CameraFailure } from '../src/components/ScannerCamera.types';
+import { getInterfaceTheme, PrimaryButton, ScreenShell, SignalGlyph, StatusPill, surfaceStyle } from '../src/components/BlindInterface';
+
+const cameraMessages: Record<CameraFailure, [string, string]> = {
+  permission: ['اسمح باستخدام الكاميرا من إعدادات الأذونات، ثم أعد المحاولة.', 'Allow camera access in your permission settings, then try again.'],
+  blocked: ['افتح إعدادات التطبيق واسمح باستخدام الكاميرا.', 'Open app settings and allow camera access.'],
+  unavailable: ['تعذّر العثور على الكاميرا المطلوبة. تحقّق من الكاميرات المتاحة.', 'The requested camera is unavailable. Check your connected cameras.'],
+  insecure: ['افتح التطبيق عبر اتصال آمن (HTTPS) لتشغيل الكاميرا.', 'Open the app over HTTPS to use the camera.'],
+  busy: ['تعذّر تشغيل الكاميرا. أغلق أي تطبيق يستخدمها ثم أعد المحاولة.', 'Could not use the camera. Close any other app using it and try again.'],
+};
+
+type ScanResult = { state: 'scanning' | 'lookingUp' | 'unknown' | 'offline' } | { state: 'found'; point: NavigationPoint };
 
 export default function QRScannerScreen() {
-  const router = useRouter();
-  const { language, isHighContrast } = useNavigationStore();
-  const theme = getInterfaceTheme(isHighContrast);
+  const [focused, setFocused] = useState(false);
+  useFocusEffect(useCallback(() => {
+    setFocused(true);
+    return () => setFocused(false);
+  }, []));
+  return focused ? <ScannerSession /> : null;
+}
 
-  const [permission, requestPermission] = useCameraPermissions();
-  const [scanning, setScanning] = useState(true);
-  const [scannedPoint, setScannedPoint] = useState<NavigationPoint | null>(null);
-  const [loading, setLoading] = useState(false);
-  const scanLock = useRef(false);
-  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+function ScannerSession() {
+  const router = useRouter();
+  const { destinationId } = useLocalSearchParams<{ destinationId?: string }>();
+  const { language, isHighContrast } = useNavigationStore();
+  const ar = language === 'ar';
+  const theme = getInterfaceTheme(isHighContrast);
+  const [result, setResult] = useState<ScanResult>({ state: 'scanning' });
+  const [choice, setChoice] = useState<CameraChoice>({});
+  const [camera, setCamera] = useState<ActiveCamera | null>(null);
+  const [failure, setFailure] = useState<CameraFailure | null>(null);
+  const [foreground, setForeground] = useState(AppState.currentState !== 'background');
+  const previousCamera = useRef<CameraChoice | null>(null);
+  const announceSwitch = useRef(false);
+  const reading = useRef(false);
+  const mounted = useRef(true);
 
   useEffect(() => {
-    VoiceService.speak(
-      language === 'ar'
-        ? 'شاشة مسح الرموز. وجه الكاميرا نحو ملصق بصيره لتحديد موقعك داخل المبنى.'
-        : 'QR scan screen. Point the camera at a Baseera tag to identify your indoor position.'
-    );
-  }, [language]);
-
-  const handleBarcodeScanned = async ({ data }: { type: string; data: string }) => {
-    if (!scanning || scanLock.current) return;
-    scanLock.current = true;
-    setScanning(false);
-    setLoading(true);
-    setErrorMsg(null);
-
-    try {
-      const qrCode = await SupabaseService.getQRCodeByContent(data);
-      if (qrCode && qrCode.navigation_point_id) {
-        const point = await SupabaseService.getNavigationPointById(qrCode.navigation_point_id);
-        if (point?.is_active) {
-          setScannedPoint(point);
-          HapticsService.trigger('arrived');
-          void SupabaseService.logQRScan(data).catch(() => {});
-
-          VoiceService.speak(
-            language === 'ar'
-              ? `تم التعرف على الموقع. أنت الآن عند ${point.name_ar}. ${point.audio_instruction_ar}`
-              : `Location identified. You are at ${point.name_en}. ${point.audio_instruction_en}`
-          );
-          return;
-        }
-      }
-
-      setErrorMsg(language === 'ar' ? 'هذا الرمز غير مسجل في النظام.' : 'This QR code is not registered.');
-      VoiceService.speak(language === 'ar' ? 'هذا الرمز غير معروف' : 'Unknown QR code');
-    } catch (error) {
-      console.error('Error scanning QR:', error);
-      setErrorMsg(language === 'ar' ? 'حدث خطأ أثناء المسح.' : 'Scanning failed.');
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  const handleReset = () => {
-    scanLock.current = false;
-    setScannedPoint(null);
-    setErrorMsg(null);
-    setScanning(true);
-    VoiceService.speak(language === 'ar' ? 'جاهز للمسح مجدداً.' : 'Ready to scan again.');
-  };
-
-  const handleStartRoutingFromHere = () => {
-    router.replace({
-      pathname: '/destination',
-      params: { startPointId: scannedPoint?.id },
+    mounted.current = true;
+    const subscription = AppState.addEventListener('change', state => {
+      // A system permission dialog can temporarily put iOS in the inactive state.
+      if (state === 'inactive') return;
+      setForeground(state === 'active');
+      if (state === 'background') setCamera(null);
     });
-  };
+    return () => { mounted.current = false; subscription.remove(); };
+  }, []);
 
-  if (scanning) {
-    return (
-      <ScreenShell highContrast={isHighContrast}>
-        <View style={[styles.scanHeader, surfaceStyle(theme)]}>
-          <View style={styles.headerTop}>
-            <StatusPill theme={theme} tone="success" text={language === 'ar' ? 'جاهز للمسح' : 'Ready to scan'} />
-            <SignalGlyph label="QR" theme={theme} />
-          </View>
-          <Text style={[styles.title, { color: theme.text }]}>
-            {language === 'ar' ? 'ثبّت الرمز داخل الإطار' : 'Keep the tag inside the frame'}
-          </Text>
-          <Text style={[styles.subtitle, { color: theme.textMuted }]}>
-            {language === 'ar' ? 'سيتم نطق الموقع تلقائياً بعد التعرف على الملصق.' : 'The location will be spoken automatically after the tag is recognized.'}
-          </Text>
-        </View>
+  useEffect(() => {
+    void VoiceService.speak(ar ? 'وجّه الكاميرا نحو ملصق الموقع. سيُنطق اسم المكان عند قراءته.'
+      : 'Point the camera at a location tag. Its location will be spoken when recognized.');
+  }, [ar]);
 
-        <View style={[styles.cameraBox, { borderColor: errorMsg ? theme.danger : theme.border }]}>
-          {permission?.granted ? (
-            <>
-              <CameraView
-                style={StyleSheet.absoluteFillObject}
-                facing="back"
-                onBarcodeScanned={loading ? undefined : handleBarcodeScanned}
-                barcodeScannerSettings={{ barcodeTypes: ['qr'] }}
-              />
-              <View style={[styles.aimer, { borderColor: theme.accent }]} />
-            </>
-          ) : (
-            <View style={styles.permissionBox}>
-              <Text style={[styles.cameraText, { color: theme.textMuted }]}>
-                {!permission
-                  ? (language === 'ar' ? 'جاري التحقق من صلاحية الكاميرا...' : 'Checking camera permission...')
-                  : (language === 'ar' ? 'صلاحية الكاميرا مطلوبة للمسح.' : 'Camera permission is required for scanning.')}
-              </Text>
-              {!permission?.granted ? (
-                <PrimaryButton
-                  theme={theme}
-                  title={language === 'ar' ? 'السماح بالكاميرا' : 'Grant camera access'}
-                  onPress={requestPermission}
-                  accessibilityLabel={language === 'ar' ? 'السماح باستخدام الكاميرا' : 'Grant camera access'}
-                />
-              ) : null}
-            </View>
-          )}
-        </View>
+  const cameraReady = useCallback((active: ActiveCamera) => {
+    setCamera(active);
+    if (!announceSwitch.current) return;
+    announceSwitch.current = false;
+    const side = active.current.facing;
+    const message = side === 'front' ? (ar ? 'الكاميرا الأمامية جاهزة.' : 'Front camera ready.')
+      : side === 'back' ? (ar ? 'الكاميرا الخلفية جاهزة.' : 'Rear camera ready.')
+      : (ar ? 'الكاميرا جاهزة للمسح.' : 'Camera ready to scan.');
+    void VoiceService.speak(message);
+  }, [ar]);
 
-        {errorMsg ? <Text style={[styles.errorText, { color: theme.danger }]}>{errorMsg}</Text> : null}
+  const cameraFailed = useCallback((reason: CameraFailure) => {
+    setFailure(reason);
+    void VoiceService.speak(cameraMessages[reason][ar ? 0 : 1]);
+  }, [ar]);
 
+  const onRead = useCallback(async (content: string) => {
+    if (reading.current || !mounted.current || !content) return;
+    reading.current = true;
+    setResult({ state: 'lookingUp' });
+    try {
+      const tag = await SupabaseService.getQRCodeByContent(content);
+      if (!mounted.current) return;
+      const point = tag?.navigation_point_id && await SupabaseService.getNavigationPointById(tag.navigation_point_id);
+      if (!mounted.current) return;
+      if (!point || !point.is_active) {
+        setResult({ state: 'unknown' });
+        void VoiceService.speak(ar ? 'تمت قراءة الرمز. لا يرتبط بموقع متاح.' : 'Code read. It has no available location.');
+        return;
+      }
+      setResult({ state: 'found', point });
+      HapticsService.trigger('arrived');
+      void SupabaseService.logQRScan(content).catch(() => {});
+      void VoiceService.speak(ar ? `أنت الآن عند ${point.name_ar}. ${point.audio_instruction_ar || ''}`
+        : `You are at ${point.name_en}. ${point.audio_instruction_en || ''}`);
+    } catch {
+      if (!mounted.current) return;
+      setResult({ state: 'offline' });
+      void VoiceService.speak(ar ? 'تمت قراءة الرمز. تعذّر التحقق من الموقع.' : 'Code read. Could not verify the location.');
+    }
+  }, [ar]);
 
-      </ScreenShell>
-    );
+  function openCamera(next: CameraChoice) {
+    setCamera(null);
+    setFailure(null);
+    setChoice(next);
   }
+
+  function reset() {
+    reading.current = false;
+    openCamera(choice);
+    setResult({ state: 'scanning' });
+  }
+
+  function switchCamera() {
+    if (!camera?.next) return;
+    previousCamera.current = camera.current;
+    announceSwitch.current = true;
+    openCamera(camera.next);
+  }
+
+  const retry = ar ? 'إعادة المحاولة' : 'Try again';
+  const scanAgain = ar ? 'مسح رمز آخر' : 'Scan another tag';
+  const side = camera?.current.facing;
+  const cameraLabel = side === 'front' ? (ar ? 'الكاميرا الأمامية' : 'Front camera')
+    : side === 'back' ? (ar ? 'الكاميرا الخلفية' : 'Rear camera') : (ar ? 'الكاميرا مفعّلة' : 'Camera active');
+  const nextSide = camera?.next?.facing;
+  const switchLabel = nextSide === 'front' ? (ar ? 'التبديل إلى الكاميرا الأمامية' : 'Switch to front camera')
+    : nextSide === 'back' ? (ar ? 'التبديل إلى الكاميرا الخلفية' : 'Switch to rear camera')
+    : (ar ? 'تبديل الكاميرا' : 'Switch camera');
+  const cameraMessage = failure && cameraMessages[failure][ar ? 0 : 1];
+  const fallbackCamera = previousCamera.current ?? (failure === 'unavailable' && !choice.facing ? { facing: 'front' as const } : null);
+  const fallbackLabel = previousCamera.current
+    ? (ar ? 'العودة إلى الكاميرا السابقة' : 'Return to previous camera')
+    : (ar ? 'تجربة الكاميرا الأمامية' : 'Try the front camera');
+  const scanning = result.state === 'scanning';
 
   return (
     <ScreenShell highContrast={isHighContrast}>
-      {loading ? (
-        <View style={[styles.resultCard, surfaceStyle(theme)]}>
-          <ActivityIndicator size="large" color={theme.accent} />
-          <Text style={[styles.subtitle, { color: theme.textMuted }]}>
-            {language === 'ar' ? 'جاري تحليل الرمز...' : 'Analyzing tag...'}
-          </Text>
+      {scanning ? <>
+        <Text accessibilityRole="header" style={[styles.title, { color: theme.text }]}>
+          {ar ? 'وجّه الكاميرا نحو الملصق' : 'Point the camera at the tag'}
+        </Text>
+        <Text style={[styles.intro, { color: theme.textMuted }]}>
+          {ar ? 'ضع الرمز داخل الإطار وثبّت الهاتف حتى تسمع اسم الموقع.' : 'Keep the code inside the frame and hold still until you hear the location.'}
+        </Text>
+        <View style={[styles.panel, surfaceStyle(theme)]}>
+          <View style={[styles.preview, { backgroundColor: theme.backgroundRaised }]}>
+            {foreground && !failure && <ScannerCamera key={choice.deviceId || choice.facing || 'default'}
+              choice={choice} onReady={cameraReady} onError={cameraFailed} onRead={onRead} />}
+            {failure ? <View style={styles.message}>
+              <SignalGlyph label="QR" theme={theme} />
+              <Text accessibilityRole="alert" style={[styles.messageText, { color: theme.text }]}>{cameraMessage}</Text>
+            </View> : camera ? <View pointerEvents="none" accessible={false} aria-hidden style={StyleSheet.absoluteFill}>
+              <View style={styles.shade} />
+              <View style={styles.finderRow}>
+                <View style={styles.shade} />
+                <View style={styles.frame}>
+                  {cornerStyles.map((corner, i) => <View key={i} style={[styles.corner, corner, { borderColor: theme.accent }]} />)}
+                </View>
+                <View style={styles.shade} />
+              </View>
+              <View style={styles.shade} />
+            </View> : <View style={styles.message}>
+              <ActivityIndicator color={theme.accent} />
+              <Text style={[styles.messageText, { color: theme.textMuted }]}>{ar ? 'جارٍ فتح الكاميرا…' : 'Opening camera…'}</Text>
+            </View>}
+          </View>
+          <View style={styles.controls}>
+            {failure ? <>
+              {failure === 'blocked' && <PrimaryButton theme={theme} title={ar ? 'فتح الإعدادات' : 'Open settings'}
+                accessibilityLabel={ar ? 'فتح إعدادات التطبيق' : 'Open app settings'} onPress={() => void Linking.openSettings()} />}
+              <PrimaryButton theme={theme} title={retry} accessibilityLabel={retry} onPress={() => openCamera({ ...choice })} />
+              {fallbackCamera && <PrimaryButton theme={theme} variant="secondary"
+                title={fallbackLabel} accessibilityLabel={fallbackLabel}
+                onPress={() => openCamera(fallbackCamera)} />}
+            </> : <View accessibilityLiveRegion="polite">
+              <View style={styles.status}>
+                <StatusPill theme={theme} tone={camera ? 'success' : 'normal'} text={camera ? (ar ? 'جاهز للمسح' : 'Ready to scan') : (ar ? 'تهيئة الكاميرا' : 'Starting camera')} />
+                {camera && <Text style={[styles.cameraName, { color: theme.textMuted }]}>{cameraLabel}</Text>}
+              </View>
+              {camera?.next && <PrimaryButton theme={theme} variant="secondary" title={switchLabel} accessibilityLabel={switchLabel}
+                onPress={switchCamera} />}
+            </View>}
+          </View>
         </View>
-      ) : scannedPoint ? (
-        <View style={[styles.resultCard, surfaceStyle(theme)]}>
-          <SignalGlyph label="OK" theme={theme} />
-          <Text style={[styles.successTitle, { color: theme.success }]}>
-            {language === 'ar' ? 'تم تحديد النقطة المرجعية' : 'Reference point identified'}
+      </> : <View style={[styles.result, surfaceStyle(theme)]}>
+        {result.state === 'lookingUp' ? <>
+          <ActivityIndicator color={theme.accent} size="large" />
+          <Text accessibilityLiveRegion="polite" style={[styles.messageText, { color: theme.text }]}>
+            {ar ? 'تمت قراءة الرمز. جارٍ تحديد الموقع…' : 'Code read. Looking up the location…'}
           </Text>
-          <Text style={[styles.pointTitle, { color: theme.text }]}>
-            {language === 'ar' ? scannedPoint.name_ar : scannedPoint.name_en}
+        </> : result.state === 'found' ? <>
+          <StatusPill theme={theme} tone="success" text={ar ? 'تم تحديد موقعك' : 'Location identified'} />
+          <Text accessibilityRole="header" style={[styles.title, { color: theme.text }]}>{ar ? result.point.name_ar : result.point.name_en}</Text>
+          <Text style={[styles.intro, { color: theme.textMuted }]}>{ar ? result.point.audio_instruction_ar : result.point.audio_instruction_en}</Text>
+          <PrimaryButton theme={theme} title={ar ? 'ابدأ التوجيه من هنا' : 'Route from here'}
+            accessibilityLabel={ar ? 'ابدأ التوجيه من هنا' : 'Route from here'}
+            onPress={() => router.replace(destinationId
+              ? { pathname: '/details', params: { pointId: destinationId, startPointId: result.point.id } }
+              : { pathname: '/destination', params: { startPointId: result.point.id } })} />
+          {destinationId && <PrimaryButton theme={theme} variant="secondary" title={ar ? 'اختر وجهة أخرى' : 'Choose another destination'}
+            accessibilityLabel={ar ? 'اختر وجهة أخرى' : 'Choose another destination'} onPress={() => router.push({ pathname: '/destination', params: { startPointId: result.point.id } })} />}
+          <PrimaryButton theme={theme} variant="ghost" title={scanAgain} accessibilityLabel={scanAgain} onPress={reset} />
+        </> : <>
+          <SignalGlyph label="QR" theme={theme} />
+          <Text accessibilityRole="header" style={[styles.title, { color: theme.text }]}>
+            {result.state === 'unknown' ? (ar ? 'الرمز غير مرتبط بموقع متاح' : 'No location linked to this code')
+              : (ar ? 'تعذّر التحقق من الموقع' : 'Could not verify this location')}
           </Text>
-          <Text style={[styles.pointDetail, { color: theme.textMuted }]}>
-            {language === 'ar' ? scannedPoint.audio_instruction_ar : scannedPoint.audio_instruction_en}
+          <Text style={[styles.intro, { color: theme.textMuted }]}>
+            {result.state === 'unknown' ? (ar ? 'استخدم ملصقًا مسجّلًا في بصيره لتحديد نقطة البداية.' : 'Scan a registered Baseera tag to set your starting point.')
+              : (ar ? 'تمت قراءة الرمز. تحقّق من الاتصال ثم أعد المسح.' : 'The code was read. Check your connection and scan again.')}
           </Text>
-
-          <PrimaryButton
-            theme={theme}
-            title={language === 'ar' ? 'ابدأ توجيهاً من هنا' : 'Route from here'}
-            onPress={handleStartRoutingFromHere}
-            accessibilityLabel={language === 'ar' ? 'ابدأ توجيهاً من هذه النقطة' : 'Start navigation from this location'}
-          />
-          <PrimaryButton
-            theme={theme}
-            title={language === 'ar' ? 'اختر وجهة أخرى' : 'Choose another destination'}
-            onPress={() => router.push('/destination')}
-            variant="secondary"
-            accessibilityLabel={language === 'ar' ? 'اختر وجهة جديدة' : 'Choose a new destination'}
-          />
-          <PrimaryButton
-            theme={theme}
-            title={language === 'ar' ? 'إعادة المسح' : 'Scan again'}
-            onPress={handleReset}
-            variant="ghost"
-            accessibilityLabel={language === 'ar' ? 'امسح ملصقاً آخر' : 'Scan another tag'}
-          />
-        </View>
-      ) : (
-        <View style={[styles.resultCard, surfaceStyle(theme)]}>
-          <SignalGlyph label="ERR" theme={theme} danger />
-          <Text style={[styles.successTitle, { color: theme.danger }]}>
-            {errorMsg || (language === 'ar' ? 'فشل المسح' : 'Scan failed')}
-          </Text>
-          <PrimaryButton
-            theme={theme}
-            title={language === 'ar' ? 'حاول مرة أخرى' : 'Try again'}
-            onPress={handleReset}
-            variant="secondary"
-            accessibilityLabel={language === 'ar' ? 'حاول المسح مرة أخرى' : 'Try scanning again'}
-          />
-        </View>
-      )}
+          <PrimaryButton theme={theme} title={ar ? 'إعادة المسح' : 'Scan again'} accessibilityLabel={ar ? 'إعادة المسح' : 'Scan again'} onPress={reset} />
+        </>}
+      </View>}
     </ScreenShell>
   );
 }
 
+const corners = StyleSheet.create({
+  topLeft: { top: 0, left: 0, borderLeftWidth: 4, borderTopWidth: 4, borderTopLeftRadius: 12 },
+  topRight: { top: 0, right: 0, borderRightWidth: 4, borderTopWidth: 4, borderTopRightRadius: 12 },
+  bottomLeft: { bottom: 0, left: 0, borderLeftWidth: 4, borderBottomWidth: 4, borderBottomLeftRadius: 12 },
+  bottomRight: { bottom: 0, right: 0, borderRightWidth: 4, borderBottomWidth: 4, borderBottomRightRadius: 12 },
+});
+const cornerStyles = Object.values(corners);
 const styles = StyleSheet.create({
-  scanHeader: {
-    borderWidth: 1.5,
-    borderRadius: 28,
-    padding: 20,
-    marginBottom: 14,
-  },
-  headerTop: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    marginBottom: 18,
-  },
-  title: {
-    fontSize: 30,
-    lineHeight: 36,
-    fontWeight: '900',
-  },
-  subtitle: {
-    fontSize: 16,
-    lineHeight: 24,
-    fontWeight: '700',
-    marginTop: 10,
-    textAlign: 'center',
-  },
-  cameraBox: {
-    width: '100%',
-    height: 430,
-    backgroundColor: '#0b1114',
-    borderRadius: 28,
-    borderWidth: 2,
-    justifyContent: 'center',
-    alignItems: 'center',
-    position: 'relative',
-    marginBottom: 14,
-    overflow: 'hidden',
-  },
-  permissionBox: {
-    width: '100%',
-    padding: 18,
-    alignItems: 'center',
-  },
-  cameraText: {
-    fontSize: 18,
-    lineHeight: 26,
-    fontWeight: '800',
-    textAlign: 'center',
-    marginBottom: 18,
-  },
-  aimer: {
-    width: 238,
-    height: 238,
-    borderWidth: 3,
-    borderStyle: 'dashed',
-    position: 'absolute',
-    borderRadius: 26,
-  },
-  errorText: {
-    fontSize: 17,
-    lineHeight: 24,
-    fontWeight: '900',
-    textAlign: 'center',
-    marginBottom: 12,
-  },
-  resultCard: {
-    borderWidth: 1.5,
-    borderRadius: 28,
-    padding: 22,
-    alignItems: 'center',
-  },
-  successTitle: {
-    fontSize: 24,
-    lineHeight: 30,
-    fontWeight: '900',
-    marginTop: 18,
-    marginBottom: 12,
-    textAlign: 'center',
-  },
-  pointTitle: {
-    fontSize: 25,
-    lineHeight: 31,
-    fontWeight: '900',
-    textAlign: 'center',
-    marginBottom: 10,
-  },
-  pointDetail: {
-    fontSize: 16,
-    lineHeight: 25,
-    fontWeight: '600',
-    textAlign: 'center',
-    marginBottom: 22,
-  },
+  title: { fontSize: 30, lineHeight: 43, fontWeight: '800' },
+  intro: { fontSize: 17, lineHeight: 28, marginTop: 4, marginBottom: 18 },
+  panel: { borderRadius: 24, borderWidth: 1, overflow: 'hidden' },
+  preview: { aspectRatio: 1.18, maxHeight: 420, width: '100%', alignItems: 'center', justifyContent: 'center', overflow: 'hidden' },
+  finderRow: { flexDirection: 'row' },
+  shade: { flex: 1, backgroundColor: 'rgba(4, 16, 12, 0.48)' },
+  frame: { width: '66%', maxWidth: 280, aspectRatio: 1.15 },
+  corner: { position: 'absolute', width: 36, height: 36, backgroundColor: 'transparent' },
+  message: { gap: 16, padding: 22, alignItems: 'center' },
+  messageText: { fontSize: 18, lineHeight: 28, textAlign: 'center', fontWeight: '600' },
+  controls: { padding: 16, paddingBottom: 4 },
+  status: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', justifyContent: 'space-between', gap: 12, marginBottom: 14 },
+  cameraName: { fontSize: 16, fontWeight: '600' },
+  result: { padding: 22, borderRadius: 24, borderWidth: 1, gap: 8 },
 });

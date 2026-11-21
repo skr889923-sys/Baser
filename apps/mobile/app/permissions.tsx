@@ -1,10 +1,10 @@
 import React, { useEffect, useState } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 import { useRouter } from 'expo-router';
 import { useNavigationStore } from '../src/store/useNavigationStore';
 import VoiceService from '../src/services/VoiceService';
 import * as Location from 'expo-location';
-import { useCameraPermissions } from 'expo-camera';
+import { useCameraPermissions } from '../src/services/camera-permission';
 import {
   ActionTile,
   getInterfaceTheme,

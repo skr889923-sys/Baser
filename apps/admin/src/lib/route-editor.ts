@@ -35,7 +35,7 @@ export async function setRouteStatus(client: SupabaseClient, previous: Route, st
     .eq('id', previous.id).eq('updated_at', previous.updated_at).eq('status', previous.status)
     .select('*').maybeSingle();
   if (error) throw new Error(routeWriteError(error));
-  if (data?.id !== previous.id) {
+  if (data?.id !== previous.id || data.status !== status) {
     throw new Error('لم يُؤكّد تغيير حالة المسار. حدّث القائمة وتحقق من صلاحياتك.');
   }
   return data as Route;

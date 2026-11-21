@@ -1,5 +1,6 @@
 'use client';
 
+import { HelpTip } from '@/components/AdminHelp';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import type { EmergencyRequest, EmergencyStatus } from '@baser/types';
 import { supabase } from '@/lib/supabase';
@@ -90,15 +91,15 @@ export default function EmergencyPage() {
   const active = requests.filter(request => !closed(request));
   const recordActions = (request: EmergencyRequest) => <AdminRecordActions table="emergency_requests" record={request} label={`طلب الطوارئ ${request.id}`} disabled={pending!==null}
     deleteNotice="يجب معالجة الطلب وإغلاقه قبل حذفه. بعد الحذف لن يظهر في متابعة صاحبه."
-    fields={[{key:'status',label:'الحالة',type:'select',required:true,options:Object.entries(labels).filter(([status]) => closed(request)?status===request.status:status!=='cancelled')},{key:'admin_note',label:'ملاحظة الإدارة',type:'textarea'}]}
+    fields={[{key:'status',label:'الحالة',help:'اختر آخر مرحلة وصل إليها الفريق فعليًا. يحفظ التعديل حالة الطلب التي يتابعها صاحبه.',type:'select',required:true,options:Object.entries(labels).filter(([status]) => closed(request)?status===request.status:status!=='cancelled')},{key:'admin_note',label:'ملاحظة الإدارة',help:'دوّن ما قام به الفريق أو ما يلزم استكماله بعبارة واضحة مرتبطة بهذا الطلب.',type:'textarea'}]}
     onSaved={async () => { await refresh(); }} onDeleted={async () => { await refresh(); }}/>
 
   return (
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-4">
-        <div><h2 className="text-2xl font-black text-slate-950">غرفة استجابة الطوارئ</h2><p className="mt-2 text-sm text-slate-600">{connection}</p></div>
+        <div><h2 className="text-2xl font-black text-slate-950">غرفة استجابة الطوارئ</h2><p className="mt-2 text-sm text-slate-600">{connection}</p> <HelpTip title="اتصال غرفة الاستجابة" text="التحديث المباشر يُظهر تغيّر الطلبات عند وصوله. إذا انقطع الاتصال المباشر تحاول الصفحة جلب القائمة دوريًا، ويمكنك تحديثها يدويًا." /></div>
         <div className="flex flex-wrap gap-2">
-          <button onClick={enableSound} className="secondary-action" disabled={soundEnabled}>{soundEnabled ? 'التنبيه الصوتي مفعّل' : 'تفعيل تنبيه الطلبات الجديدة'}</button>
+          <button onClick={enableSound} className="secondary-action" disabled={soundEnabled}>{soundEnabled ? 'التنبيه الصوتي مفعّل' : 'تفعيل تنبيه الطلبات الجديدة'}</button> <HelpTip title="تنبيه الطلبات الجديدة" text="يسمح هذا الزر للمتصفح بتشغيل تنبيه صوتي عند ورود طلب جديد أثناء فتح غرفة الاستجابة. راقب حالة اتصال التحديثات في أعلى الصفحة." />
           <button onClick={refresh} className="secondary-action">تحديث البيانات</button>
         </div>
       </div>
@@ -114,9 +115,9 @@ export default function EmergencyPage() {
             <div className="space-y-2"><p>الإحداثيات وقت الإرسال: <span dir="ltr">{request.latitude.toFixed(5)}, {request.longitude.toFixed(5)}</span></p><p className="text-sm text-slate-600">الموقع لا يتحدث تلقائيًا. تحقق من وصف المكان قبل التوجه.</p></div>
           ) : <p className="rounded-xl bg-amber-50 p-4 text-amber-900">الموقع الجغرافي غير متاح. لا توجد إحداثيات مؤكدة لهذا الطلب؛ اعتمد على وصف المكان وآلية الاستجابة المعتمدة في الموقع.</p>}
           <div className="flex flex-wrap gap-3">
-            {request.status === 'new' ? <button disabled={pending !== null} className="primary-action disabled:opacity-50" onClick={() => changeStatus(request, 'contacted')}>تأكيد استلام الطلب</button> : null}
-            {request.status === 'contacted' ? <button disabled={pending !== null} className="primary-action disabled:opacity-50" onClick={() => changeStatus(request, 'arrived')}>تسجيل الوصول إلى المستخدم</button> : null}
-            <button disabled={pending !== null} className="secondary-action disabled:opacity-50" onClick={() => changeStatus(request, 'resolved')}>إغلاق الطلب بعد المعالجة</button>
+            {request.status === 'new' ? <span className="inline-flex items-center gap-1"><button disabled={pending !== null} className="primary-action disabled:opacity-50" onClick={() => changeStatus(request, 'contacted')}>تأكيد استلام الطلب</button><HelpTip title="تأكيد استلام الطلب" text="سجّل الاستلام عندما يبدأ الفريق متابعة الطلب. بعد تأكيد الحفظ تظهر حالة الاستلام لصاحب الطلب." /></span> : null}
+            {request.status === 'contacted' ? <span className="inline-flex items-center gap-1"><button disabled={pending !== null} className="primary-action disabled:opacity-50" onClick={() => changeStatus(request, 'arrived')}>تسجيل الوصول إلى المستخدم</button><HelpTip title="تسجيل الوصول إلى المستخدم" text="استخدم هذا الإجراء عندما يصل الفريق فعليًا إلى المستخدم ليعكس الطلب آخر مرحلة في الاستجابة." /></span> : null}
+            <button disabled={pending !== null} className="secondary-action disabled:opacity-50" onClick={() => changeStatus(request, 'resolved')}>إغلاق الطلب بعد المعالجة</button> <HelpTip title="إغلاق طلب المساعدة" text="بعد إتمام المساعدة، اضغط لتسجيل المعالجة ونقل الطلب إلى قائمة الطلبات المغلقة." />
             {pending === request.id ? <span role="status">جاري تأكيد الحفظ…</span> : null}
             {recordActions(request)}
           </div>
