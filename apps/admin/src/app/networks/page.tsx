@@ -1,11 +1,16 @@
 'use client';
 import { HelpField, HelpTip } from '@/components/AdminHelp';
+import dynamic from 'next/dynamic';
 import React, { useEffect, useMemo, useState } from 'react';
-import { CampusNetwork, CampusEdge, CampusNode, NetworkPath, NetworkValidationError, parseNetwork, findNetworkPath, traversalInstruction } from '@baser/navigation';
+import { CampusNetwork, CampusEdge, CampusNode, EdgeFeature, NetworkPath, NetworkValidationError, parseNetwork, findNetworkPath, traversalInstruction } from '@baser/navigation';
 import type { RouteType } from '@baser/types';
 import { supabase } from '@/lib/supabase';
 import NetworkDiagram from '@/components/NetworkDiagram';
 import AdminRecordActions from '@/components/AdminRecordActions';
+
+const WalkwayEditor = dynamic(() => import('@/components/WalkwayEditor'), {
+  ssr: false, loading: () => <p role="status">جارٍ تحميل خريطة الممرات…</p>,
+});
 
 type Snapshot = { id: string; revision: number; document: CampusNetwork; is_published: boolean };
 const inputClass = 'mt-1 w-full rounded-xl border border-slate-300 bg-white p-3 text-sm text-slate-900';
@@ -40,6 +45,9 @@ export default function NetworksPage() {
   const [message, setMessage] = useState('');
   const [busy, setBusy] = useState(false);
   const [dirty, setDirty] = useState(false);
+  const [drawing, setDrawing] = useState(false);
+  const [editorVersion, setEditorVersion] = useState(0);
+  const [initialEdge, setInitialEdge] = useState('');
   const [readError, setReadError] = useState('');
   const load = async () => {
     const {data,error}=await supabase.from('campus_networks').select('id,revision,document,is_published').order('updated_at',{ascending:false});
@@ -47,8 +55,9 @@ export default function NetworksPage() {
     setReadError(''); setRecords(data ?? []);
   };
   useEffect(()=>{load();},[]);
-  const choose = (n: CampusNetwork, record: Snapshot | null) => {
-    setNetwork(n);setSaved(record);setDirty(!record);setSelected(n.edges.features[0].properties.id);
+  const choose = (n: CampusNetwork, record: Snapshot | null, edgeId = '') => {
+    setEditorVersion(v => v + 1); setDrawing(false); setInitialEdge(edgeId);
+    setNetwork(n);setSaved(record);setDirty(!record);setSelected(edgeId || n.edges.features[0].properties.id);
     setStart(n.nodes.features.find(f=>f.properties.type==='campus_gate')?.properties.id ?? n.nodes.features[0].properties.id);
     setBuilding(n.buildings.features[0].properties.id);setMessage('');
   };
@@ -78,19 +87,26 @@ export default function NetworksPage() {
     if(f)Object.assign(f.properties,values);
     setNetwork(next);setDirty(true);
   };
-  const save = async (publish: boolean) => {
-    if(!network || busy)return;setBusy(true);setMessage('');
+  const save = async (publish: boolean, document = network, edgeId = '') => {
+    if(!document || busy)return;setBusy(true);setMessage('');
     try {
-      const next={...network,revision:saved?saved.revision+1:1};
+      const next={...document,revision:saved?saved.revision+1:1};
       parseNetwork(next,{live:publish});
       let result;
       if(saved){result=await supabase.from('campus_networks').update({document:next,revision:next.revision,is_published:publish}).eq('id',saved.id).eq('revision',saved.revision).select('id,revision,document,is_published').maybeSingle();}
       else {result=await supabase.from('campus_networks').insert({id:next.id,document:next,revision:1,is_published:publish}).select('id,revision,document,is_published').single();}
       if(result.error)throw result.error;
       if(!result.data)throw new Error('عدّل مستخدم آخر هذه الشبكة. حمّل أحدث نسخة قبل الحفظ.');
-      choose(next,result.data);await load();setMessage(publish?'تم نشر النسخة الميدانية. ستتوقف الرحلات القديمة عند إعادة التحقق لتستخدم النسخة الجديدة.':'حُفظت المسودة. هذه الشبكة غير متاحة للإرشاد العام.');
+      choose(parseNetwork(result.data.document),result.data,edgeId);await load();setMessage(publish?'تم نشر النسخة الميدانية. ستتوقف الرحلات القديمة عند إعادة التحقق لتستخدم النسخة الجديدة.':'حُفظت المسودة. هذه الشبكة غير متاحة للإرشاد العام.');
     }catch(e){setMessage(e instanceof Error?e.message:(e as {message?:string})?.message ?? 'تعذر الحفظ.');}
     finally{setBusy(false);}
+  };
+  const saveWalkway = (edge: EdgeFeature) => {
+    if (!network) return;
+    const features = network.edges.features;
+    const exists = features.some(item => item.properties.id === edge.properties.id);
+    const edges = exists ? features.map(item => item.properties.id === edge.properties.id ? edge : item) : [...features, edge];
+    void save(false, { ...network, edges: { ...network.edges, features: edges } }, edge.properties.id);
   };
   const download = () => {
     if(!network)return;const url=URL.createObjectURL(new Blob([JSON.stringify(network,null,2)],{type:'application/json'}));
@@ -102,16 +118,16 @@ export default function NetworksPage() {
   return <div dir="rtl" className="space-y-6">
     <div><p className="text-sm font-bold text-teal-700">المسح والمراجعة</p><h1 className="mt-2 text-3xl font-black text-slate-900">شبكات الحرم</h1>
       <p className="mt-3 max-w-3xl leading-7 text-slate-600">استورد شبكة الممرات، راجع المداخل وأدلة المسح وتعليمات الاتجاهين، ثم انشر النسخة المتحققة. البيانات المصطنعة متاحة للمعاينة فقط.</p></div>
-    <div className="flex flex-wrap items-center gap-3 rounded-2xl border border-slate-200 bg-white p-5">
+    <div id="walkways" className="flex scroll-mt-4 flex-wrap items-center gap-3 rounded-2xl border border-slate-200 bg-white p-5">
       <HelpField className="font-bold" label="استيراد ملف الشبكة" help="اختر ملف JSON للشبكة لفتح نسخة قابلة للمراجعة. يعرض «تنزيل نموذج الاختبار» مثالًا للتجربة. يبدأ النشر بعد مراجعة البيانات الميدانية.">
-              <input aria-label="استيراد ملف الشبكة" type="file" accept=".json,application/json" disabled={busy} onChange={e=>importFile(e.target.files?.[0])} className="mr-3 text-sm" /></HelpField>
+              <input aria-label="استيراد ملف الشبكة" type="file" accept=".json,application/json" disabled={busy || drawing} onChange={e=>importFile(e.target.files?.[0])} className="mr-3 text-sm" /></HelpField>
       <a href="/fixtures/campus-network.json" download className="rounded-xl border border-slate-300 px-4 py-3 font-bold text-slate-700">تنزيل نموذج الاختبار المصطنع</a>
       <button onClick={load} className="rounded-xl border border-slate-300 px-4 py-3" disabled={busy}>تحديث المحفوظات</button>
     </div>
     {readError && <p role="alert" className="rounded-xl bg-red-50 p-4 text-red-800">{readError}</p>}
     {message?<p role="alert" className="whitespace-pre-wrap rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm leading-7 text-amber-950">{message}</p>:null}
     {records.length>0?<HelpField className="block max-w-xl font-bold" label="الشبكات المحفوظة" help="اختر اسم الشبكة ورقم إصدارها لتحميل بياناتها في المحرر. احفظ تعديلاتك الحالية أو صدّرها قبل فتح شبكة أخرى.">
-              <select className={inputClass} value={saved?.id??''} disabled={busy} onChange={e=>{
+              <select className={inputClass} value={saved?.id??''} disabled={busy || drawing} onChange={e=>{
       const r=records.find(r=>r.id===e.target.value);if(r)try{choose(parseNetwork(r.document),r);}catch(error){setMessage(String(error));}
     }}><option value="">اختر شبكة</option>{records.map(r=><option key={r.id} value={r.id}>{r.document.name_ar} · {r.is_published?'منشورة':'مسودة'} · إصدار {r.revision}</option>)}</select></HelpField>:null}
     {network?<>
@@ -119,9 +135,11 @@ export default function NetworksPage() {
         <div><h2 className="text-xl font-black">{network.name_ar}</h2><p className="mt-2 text-sm">{network.nodes.features.length} نقطة · {network.edges.features.length} مقطع · {network.buildings.features.length} مبانٍ · {network.fixture?'بيانات مصطنعة — ليست موقعًا حقيقيًا':saved?.is_published?'نسخة منشورة':'مسودة ميدانية'}{dirty?' · تغييرات غير محفوظة':''}</p></div>
         <button onClick={download} className="rounded-xl border border-white/40 px-4 py-2">تصدير نسخة للمراجعة</button> <HelpTip title="تصدير الشبكة" text="ينزّل ملف JSON بالبيانات الموجودة في المحرر، بما فيها التعديلات الحالية. يمكنك استيراد الملف لاحقًا للمراجعة." />
       </div>
-      {saved && <AdminRecordActions table="campus_networks" record={saved} label={network.name_ar} disabled={busy} deleteNotice="سيُحذف كامل مخطط الشبكة وستتوقف إتاحته للإرشاد. صدّر نسخة قبل الحذف إذا احتجت الاحتفاظ بها."
+      {saved && <AdminRecordActions table="campus_networks" record={saved} label={network.name_ar} disabled={busy || drawing} deleteNotice="سيُحذف كامل مخطط الشبكة وستتوقف إتاحته للإرشاد. صدّر نسخة قبل الحذف إذا احتجت الاحتفاظ بها."
         onDeleted={async id => { setRecords(current=>current.filter(record=>record.id!==id)); setNetwork(null);setSaved(null);setDirty(false);setMessage('تم حذف الشبكة.'); }}/ >}
       <fieldset disabled={busy} className="grid gap-4 rounded-xl border bg-white p-4 md:grid-cols-2">{(['name_ar','name_en'] as const).map(key => <label key={key} className="text-sm font-bold">{key==='name_ar'?'اسم الشبكة بالعربية':'اسم الشبكة بالإنجليزية'}<input required className={inputClass} value={network[key]} onChange={event=>{setNetwork(current=>current?{...current,[key]:event.target.value}:current);setDirty(true);}}/></label>)}</fieldset>
+      <WalkwayEditor key={editorVersion} initialEdge={initialEdge} network={network} busy={busy} published={!!saved?.is_published}
+        onDirty={setDrawing} onSave={saveWalkway} />
       {preview.errors.length===0?<NetworkDiagram network={network} path={preview.path} selected={selected} onSelect={setSelected}/>:null}
       <div className="grid gap-5 rounded-2xl border border-slate-200 bg-white p-5 md:grid-cols-3">
         <HelpField className="font-bold" label="بداية المعاينة" help="اختر النقطة التي تريد تجربة الرحلة منها. يتغير المسار المعروض عند تغيير نقطة البداية.">
@@ -155,6 +173,7 @@ export default function NetworksPage() {
           <HelpField className="font-bold" label="إتاحة الكرسي المتحرك" help="اختر «مهيأ» إذا تحقق الفريق من إمكان العبور. اختر «محدودة» إذا احتاج المستخدم إلى مساعدة، و«غير معروفة» إذا لم تُفحص.">
               <select className={inputClass} value={properties.wheelchair} onChange={e=>patch({wheelchair:e.target.value as CampusNode['wheelchair']})}><option value="unknown">غير معروفة</option><option value="yes">مهيأ</option><option value="limited">محدودة / يحتاج مساعدة</option><option value="no">غير مهيأ</option></select></HelpField>
           {isEdge?(()=>{const e=properties as CampusEdge;return <>
+            <label className="flex items-center gap-2 text-sm font-bold"><input type="checkbox" checked={e.oneway} onChange={v=>patch({oneway:v.target.checked})} />ممر باتجاه واحد من البداية إلى النهاية</label>
             {field('عدد درجات السلم — فارغ يعني غير معروف','steps',e.steps,'number')}
             {field('أضيق عرض بالمتر','width_m',e.width_m,'number')}
             {field('أقصى ميل مطلق بالنسبة المئوية','incline_pct',e.incline_pct,'number')}
@@ -177,14 +196,15 @@ export default function NetworksPage() {
       <section className="rounded-2xl border border-slate-200 bg-white p-5">
         <h2 className="text-xl font-black">مراجعة قبل النشر <HelpTip title="مراجعة قبل النشر" text="افتح قائمة المشكلات لمعرفة الحقول التي تحتاج إلى تصحيح. تحقّق من صلاحية المعاينات والتعليمات في اتجاهي السير قبل النشر." /></h2>
         <p className="my-3 text-slate-600">يلزم مسح موثّق وساري لكل نقطة ومقطع، وقياسات مكتملة وتعليمات باللغتين لكل اتجاه مسموح. إعادة فتح مقطع مغلق تتم يدويًا بعد التحقق.</p>
+        {drawing && <p className="my-2 text-sm text-teal-800">احفظ رسم الممر في المسودة أو ألغِ تعديلاته لإكمال مراجعة الشبكة.</p>}
         <details open={preview.errors.length>0}><summary className="cursor-pointer font-bold">{preview.errors.length} مشكلة في بنية البيانات · {preview.publication.length} مانع للنشر</summary>
           <ul dir="ltr" className="my-4 max-h-64 list-inside list-disc overflow-auto text-left text-sm leading-6 text-amber-900">{Array.from(new Set([...preview.errors,...preview.publication])).map(e=><li key={e}>{e}</li>)}</ul>
         </details>
         <div className="mt-5 flex flex-wrap gap-3">
-          <button className={buttonClass} disabled={busy||preview.errors.length>0} onClick={()=>save(false)}>حفظ مسودة{saved?.is_published?' وسحب الشبكة من الإرشاد':''}</button> <HelpTip title="حفظ مسودة" text="يحفظ التغييرات للمراجعة داخل الإدارة. إذا كانت الشبكة منشورة، فإن حفظها مسودة يسحبها من الإرشاد العام." />
-          <button className={buttonClass} disabled={busy||preview.publication.length>0} onClick={()=>save(true)}>{saved?.is_published?'نشر التحديث':'نشر الشبكة المتحققة'}</button> <HelpTip title="نشر الشبكة" text="يتيح الإصدار المتحقق منه للإرشاد في التطبيق. يحتاج مستخدمو الإصدار السابق إلى إعادة حساب المسار عند التحقق من التحديث." />
+          <button className={buttonClass} disabled={busy||drawing||preview.errors.length>0} onClick={()=>save(false)}>حفظ مسودة{saved?.is_published?' وسحب الشبكة من الإرشاد':''}</button> <HelpTip title="حفظ مسودة" text="يحفظ التغييرات للمراجعة داخل الإدارة. إذا كانت الشبكة منشورة، فإن حفظها مسودة يسحبها من الإرشاد العام." />
+          <button className={buttonClass} disabled={busy||drawing||preview.publication.length>0} onClick={()=>save(true)}>{saved?.is_published?'نشر التحديث':'نشر الشبكة المتحققة'}</button> <HelpTip title="نشر الشبكة" text="يتيح الإصدار المتحقق منه للإرشاد في التطبيق. يحتاج مستخدمو الإصدار السابق إلى إعادة حساب المسار عند التحقق من التحديث." />
         </div>
       </section>
-    </>:<div className="rounded-2xl border border-dashed border-slate-300 p-10 text-center text-slate-500">استورد ملف الشبكة أو اختر شبكة محفوظة لبدء المراجعة.</div>}
+    </>:<div className="rounded-2xl border border-dashed border-slate-300 p-10 text-center text-slate-500">اختر شبكة محفوظة أو استورد ملف شبكة الحرم الذي يحتوي على المداخل ونقاط المشي، ثم ارسم الممر بينها.</div>}
   </div>;
 }

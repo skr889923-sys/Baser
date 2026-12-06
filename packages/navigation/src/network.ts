@@ -69,6 +69,10 @@ export function distance(a: Position, b: Position): number {
   return 12742000 * Math.asin(Math.sqrt(Math.min(1, Math.max(0, h))));
 }
 
+export function lineLengthMeters(coordinates: Position[]): number {
+  return coordinates.reduce((sum, point, i) => i === 0 ? 0 : sum + distance(coordinates[i - 1], point), 0);
+}
+
 export function hasSurveyEvidence(p: SurveyFields, now = Date.now()): boolean {
   const at = Date.parse(p.surveyed_at ?? ''), until = Date.parse(p.valid_until ?? '');
   return p.survey_status === 'verified' && !!p.survey_source?.trim() && !!p.surveyed_by?.trim() &&
@@ -186,7 +190,7 @@ export function parseNetwork(input: unknown, options: { live?: boolean; now?: nu
       errors.push(`${label}: invalid LineString`); continue;
     }
     const coords = g.coordinates as Position[];
-    const length = coords.slice(1).reduce((sum, c, i) => sum + distance(coords[i], c), 0);
+    const length = lineLengthMeters(coords);
     check(length > 0 && Math.abs(p.length_m - length) <= Math.max(1, length * 0.1), `${label}: length does not match geometry`);
     for (const [id, c] of [[p.from, coords[0]], [p.to, coords[coords.length - 1]]] as [string, Position][]) {
       const n = nodes.get(id);

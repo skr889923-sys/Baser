@@ -1,9 +1,14 @@
 import type { NavigationPoint, Route, RouteStep } from '@baser/types';
-import { NetworkPath, traversalInstruction } from './router';
-import { CampusNetwork, NodeFeature } from './network';
+import { NetworkPath, traversalCoordinates, traversalInstruction } from './router';
+import { CampusNetwork, NodeFeature, Position } from './network';
 import { edgeCost } from './router';
 
-export interface NetworkPlan { route: Route; steps: RouteStep[]; destination: NavigationPoint; network: { id: string; revision: number; edgeIds: string[] } }
+export interface NetworkPlan {
+  route: Route;
+  steps: RouteStep[];
+  destination: NavigationPoint;
+  network: { id: string; revision: number; edgeIds: string[]; segments: Position[][] };
+}
 export function networkPoint(network: CampusNetwork, node: NodeFeature): NavigationPoint {
   const p = node.properties;
   return { id: `${network.id}:${p.id}`, name_ar: p.name_ar || p.id, name_en: p.name_en || p.id,
@@ -41,5 +46,6 @@ export function toNavigationPlan(network: CampusNetwork, path: NetworkPath): Net
     warning_level: leg.edge.properties.steps! > 0 || leg.edge.properties.hazards_ar.length ? 'caution' : 'none', created_at: '',
   }));
   return { route, steps, destination: networkPoint(network, path.legs[path.legs.length - 1].to),
-    network: { id: network.id, revision: network.revision, edgeIds: path.legs.map(l => l.edge.properties.id) } };
+    network: { id: network.id, revision: network.revision, edgeIds: path.legs.map(l => l.edge.properties.id),
+      segments: path.legs.map(traversalCoordinates) } };
 }

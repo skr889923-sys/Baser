@@ -102,6 +102,11 @@ test('a fully evidenced non-fixture network converts to a valid mobile plan; exp
   for(const group of ['nodes','edges'])for(const f of n[group].features){Object.assign(f.properties,{
     survey_source:'UNIT TEST ONLY',surveyed_by:'test-team',surveyed_at:new Date(now-60000).toISOString(),valid_until:new Date(now+60000).toISOString(),photo_refs:['test-only.png'],
   });if(group==='edges'){f.properties.guidance_forward={instruction_ar:'تعليمات اختبار للذهاب',instruction_en:'Test forward instruction'};f.properties.guidance_reverse={instruction_ar:'تعليمات اختبار للعودة',instruction_en:'Test reverse instruction'};}}
+  const firstEdge = n.edges.features.find(e => e.properties.id === 'e_0001');
+  const [a, b] = firstEdge.geometry.coordinates;
+  const bend = [(a[0] + b[0]) / 2, b[1]];
+  firstEdge.geometry.coordinates = [a, bend, b];
+  firstEdge.properties.length_m = Math.round(distance(a, bend) + distance(bend, b));
   parseNetwork(n,{live:true,now});
   const path=findNetworkPath(n,'n_gate_main',{buildingId:'b_engineering'},'wheelchair',{now});
   const plan=toNavigationPlan(n,path);
@@ -109,6 +114,11 @@ test('a fully evidenced non-fixture network converts to a valid mobile plan; exp
   assert.equal(canStartNavigation(plan.route,plan.steps,'wheelchair'),true);
   assert.equal(plan.destination.id,'synthetic-campus:n_eng_side');
   assert.equal(plan.network.revision,1);
+  assert.deepEqual(plan.network.segments[0], [a, bend, b]);
+  assert.equal(plan.network.segments.length, plan.steps.length);
+  const back = findNetworkPath(n, firstEdge.properties.to, {nodeId:firstEdge.properties.from}, 'wheelchair', {now});
+  assert.deepEqual(toNavigationPlan(n, back).network.segments, [[b, bend, a]]);
+  assert.deepEqual(firstEdge.geometry.coordinates, [a, bend, b]);
   assert.throws(()=>parseNetwork(n,{live:true,now:now+120000}),/field evidence/);
   n.edges.features[0].properties.guidance_reverse=null;
   assert.throws(()=>parseNetwork(n,{live:true,now}),/each permitted direction/);

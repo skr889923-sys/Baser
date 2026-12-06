@@ -256,3 +256,10 @@ a {
 @media (max-width: 520px) {
   .help-dialog { margin-block-start: auto; margin-block-end: max(.75rem, env(safe-area-inset-bottom)); }
 }
+
+.walkway-bend {
+  border: 3px solid #0b766c;
+  border-radius: 50%;
+  background: white;
+  box-shadow: 0 1px 4px rgb(0 0 0 / .35);
+}

@@ -33,6 +33,7 @@ export default function NavigationScreen() {
   const router = useRouter();
   const {
     activeRoute,
+    activeNetwork,
     routeSteps,
     currentStepIndex,
     isGuiding,
@@ -155,6 +156,7 @@ export default function NavigationScreen() {
         <MapWrapper
           location={location}
           destination={destinationPoint}
+          segments={activeNetwork?.segments}
         />
       </View>
       {mapError ? <Text style={[styles.mapError, { color: theme.warning }]}>{mapError}</Text> : null}

@@ -6,6 +6,7 @@ import type { CampusNetwork, NetworkPlan } from '@baser/navigation';
 import type { RouteType } from '@baser/types';
 import CampusNetworkService from '../src/services/CampusNetworkService';
 import VoiceService from '../src/services/VoiceService';
+import MapWrapper from '../src/components/MapWrapper';
 import { useNavigationStore } from '../src/store/useNavigationStore';
 import { ScreenShell, PrimaryButton, getInterfaceTheme } from '../src/components/BlindInterface';
 
@@ -90,6 +91,9 @@ export default function CampusScreen() {
     </> : null}
     {plan ? <View style={{ marginVertical: 16 }}>
       {heading(ar ? `${plan.destination.name_ar} · ${plan.route.distance_meters} متر` : `${plan.destination.name_en} · ${plan.route.distance_meters} m`)}
+      <View style={{ height: 240, borderRadius: 18, overflow: 'hidden', marginBottom: 16 }}>
+        <MapWrapper location={null} destination={plan.destination} segments={plan.network.segments} />
+      </View>
       {plan.steps.map(step => <Text key={step.id} style={{ color: theme.text, fontSize: 18, lineHeight: 28, marginBottom: 12 }}>{step.step_order}. {ar ? step.instruction_ar : step.instruction_en}</Text>)}
       <PrimaryButton theme={theme} title={ar ? 'أنا عند البداية — ابدأ الإرشاد' : 'I am at the start — begin guidance'}
         accessibilityLabel={ar ? 'تأكيد موقعي عند البداية وبدء الإرشاد' : 'Confirm I am at the start and begin guidance'} disabled={busy} onPress={() => calculate(true)} />

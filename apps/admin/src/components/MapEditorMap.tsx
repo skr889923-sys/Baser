@@ -14,23 +14,12 @@ import { pointTypes } from '../lib/point-editor';
 import { canCaptureLocation, LOCATION_CAPTURE_ACCURACY_METERS, type MapLocation } from '../lib/live-map-location';
 import { useLiveMapLocation } from './useLiveMapLocation';
 import { directions, estimateRouteMeters, firstStep } from '../lib/route-guidance';
-import markerIcon from 'leaflet/dist/images/marker-icon.png';
-import markerIcon2x from 'leaflet/dist/images/marker-icon-2x.png';
-import markerShadow from 'leaflet/dist/images/marker-shadow.png';
+import { SATELLITE_URL, SATELLITE_ATTRIBUTION, STREET_URL, STREET_ATTRIBUTION } from '../lib/map-basemaps';
+import { mapPointIcon } from '../lib/map-point-icon';
 import type { DirectionType, NavigationPoint, Route, RouteType } from '@baser/types';
 import 'leaflet/dist/leaflet.css';
 
-L.Marker.prototype.options.icon = L.icon({
-  ...new L.Icon.Default().options,
-  iconUrl: markerIcon.src, iconRetinaUrl: markerIcon2x.src, shadowUrl: markerShadow.src,
-});
-
 const SUEZ_CANAL_UNIV_CENTER: [number, number] = [30.622971, 32.269073];
-const arcgisKey = process.env.NEXT_PUBLIC_ARCGIS_API_KEY;
-const SATELLITE_URL = arcgisKey
-  ? `https://ibasemaps-api.arcgis.com/arcgis/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}?token=${encodeURIComponent(arcgisKey)}`
-  : 'https://services.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}';
-const SATELLITE_ATTRIBUTION = 'Imagery &copy; <a href="https://www.arcgis.com/home/item.html?id=10df2279f9684e4a9f6a7f08febac2a9" target="_blank" rel="noopener noreferrer">Esri World Imagery</a>, Vantor, Earthstar Geographics, and the GIS User Community';
 
 function MapViewport({ mapRef, position, follow, onStopFollowing, bounds }: {
   mapRef: React.MutableRefObject<L.Map | null>;
@@ -289,10 +278,11 @@ export default function MapEditorMap() {
       {loadError && <div role="alert" className="flex items-center justify-between gap-3 border-b border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">{loadError}<button className="secondary-action shrink-0" onClick={fetchData} disabled={loading}>إعادة المحاولة</button></div>}
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 bg-white p-3 sm:p-4">
         <div className="map-segment" role="group" aria-label="وضع محرر الخريطة">
-          <HelpTip title="أدوات رسم الخريطة" text="في «استكشاف» اضغط علامة لرؤية بياناتها. في «إضافة نقطة» اضغط مكانها على الخريطة. في «رسم مسار» اختر علامتي البداية ثم النهاية." />
-          {([{ value: 'browse', label: 'استكشاف', Icon: Navigation }, { value: 'add_point', label: 'إضافة نقطة', Icon: MapPin }, { value: 'add_route', label: 'رسم مسار', Icon: RouteIcon }] as const).map(({ value, label, Icon }) => (
+          <HelpTip title="أدوات رسم الخريطة" text="في «استكشاف» اضغط علامة لرؤية بياناتها. في «إضافة نقطة» اضغط مكانها على الخريطة. في «ربط مباشر» اختر علامتي البداية ثم النهاية. لرسم الانعطافات افتح «رسم ممر مشي»." />
+          {([{ value: 'browse', label: 'استكشاف', Icon: Navigation }, { value: 'add_point', label: 'إضافة نقطة', Icon: MapPin }, { value: 'add_route', label: 'ربط مباشر', Icon: RouteIcon }] as const).map(({ value, label, Icon }) => (
             <button key={value} aria-pressed={mode === value} onClick={() => switchMode(value)} disabled={saving} className="map-segment-button disabled:opacity-50"><Icon size={16} aria-hidden="true" />{label}</button>
           ))}
+          <Link href="/networks#walkways" className="primary-action"><RouteIcon size={16} aria-hidden="true" />رسم ممر مشي</Link>
         </div>
         <div className="map-segment" role="group" aria-label="نوع الخريطة">
           <HelpTip title="نوع الخريطة" text="تُظهر «شوارع» الأسماء والطرق، ويعرض «قمر صناعي» صورة مرجعية للموقع. تبقى النقاط والمسارات نفسها في العرضين." />
@@ -338,8 +328,8 @@ export default function MapEditorMap() {
           <MapContainer className="admin-editor-map" center={SUEZ_CANAL_UNIV_CENTER} zoom={18} maxZoom={20} zoomControl={false}>
             <TileLayer
               key={basemap}
-              attribution={basemap === 'satellite' ? SATELLITE_ATTRIBUTION : '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'}
-              url={basemap === 'satellite' ? SATELLITE_URL : 'https://tile.openstreetmap.org/{z}/{x}/{y}.png'}
+              attribution={basemap === 'satellite' ? SATELLITE_ATTRIBUTION : STREET_ATTRIBUTION}
+              url={basemap === 'satellite' ? SATELLITE_URL : STREET_URL}
               maxNativeZoom={19}
               maxZoom={20}
               eventHandlers={{ tileerror: () => setTileError(true) }}
@@ -355,6 +345,7 @@ export default function MapEditorMap() {
               <Marker 
                 key={pt.id} 
                 position={[pt.latitude!, pt.longitude!]}
+                icon={mapPointIcon}
                 bubblingMouseEvents={false}
                 eventHandlers={{ click: () => handleMarkerClick(pt) }}
               >
@@ -379,7 +370,7 @@ export default function MapEditorMap() {
 
             {/* Temporary New Point Marker */}
             {mode === 'add_point' && newPointLocation && (
-              <Marker position={newPointLocation} draggable={!saving} bubblingMouseEvents={false} eventHandlers={{ dragend: e => {
+              <Marker position={newPointLocation} icon={mapPointIcon} draggable={!saving} bubblingMouseEvents={false} eventHandlers={{ dragend: e => {
                 const location = (e.target as L.Marker).getLatLng();
                 setNewPointLocation([location.lat, location.lng]); setCapturedLocation(null); setFollowLocation(false);
               } }}>
@@ -403,7 +394,7 @@ export default function MapEditorMap() {
             
             {/* Highlight Selected Start Point */}
             {mode === 'add_route' && routeStart && (
-              <Marker position={[routeStart.latitude!, routeStart.longitude!]} opacity={0.8} bubblingMouseEvents={false}>
+              <Marker position={[routeStart.latitude!, routeStart.longitude!]} icon={mapPointIcon} opacity={0.8} bubblingMouseEvents={false}>
                 <Popup>نقطة البداية المحددة</Popup>
               </Marker>
             )}
