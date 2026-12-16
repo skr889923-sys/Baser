@@ -21,7 +21,7 @@ export default function RootLayout() {
   useEffect(() => {
     if (Platform.OS !== 'web') return;
 
-    document.title = language === 'ar' ? 'بصيره | Baseera' : 'Baseera';
+    document.title = language === 'ar' ? 'بصيرة | Baseera' : 'Baseera';
     document.documentElement.lang = language;
     document.documentElement.dir = language === 'ar' ? 'rtl' : 'ltr';
     document.documentElement.style.backgroundColor = theme.background;
@@ -116,16 +116,16 @@ export default function RootLayout() {
           }}
         >
           <Stack.Screen name="index" options={{ headerShown: false }} />
-          <Stack.Screen name="permissions" options={{ title: language === 'ar' ? 'الصلاحيات المطلوبة' : 'Required Permissions' }} />
+          <Stack.Screen name="permissions" options={{ title: language === 'ar' ? 'صلاحيات التطبيق' : 'App permissions' }} />
           <Stack.Screen name="home" options={{ title: language === 'ar' ? 'الرئيسية' : 'Home' }} />
           <Stack.Screen name="campus" options={{ title: language === 'ar' ? 'الملاحة الخارجية' : 'Outdoor navigation' }} />
           <Stack.Screen name="destination" options={{ title: language === 'ar' ? 'اختر الوجهة' : 'Select Destination' }} />
           <Stack.Screen name="details" options={{ title: language === 'ar' ? 'تفاصيل الوجهة' : 'Destination Details' }} />
-          <Stack.Screen name="navigation" options={{ title: language === 'ar' ? 'شاشة الإرشاد الملاحي' : 'Navigation HUD' }} />
+          <Stack.Screen name="navigation" options={{ title: language === 'ar' ? 'الإرشاد الملاحي' : 'Navigation' }} />
           <Stack.Screen name="qr-scanner" options={{ title: language === 'ar' ? 'ماسح الموقع' : 'Location scanner' }} />
           <Stack.Screen name="where-am-i" options={{ title: language === 'ar' ? 'أين أنا؟' : 'Where Am I?' }} />
-          <Stack.Screen name="emergency" options={{ title: language === 'ar' ? 'طوارئ SOS' : 'Emergency SOS' }} />
-          <Stack.Screen name="report" options={{ title: language === 'ar' ? 'إبلاغ عن عائق' : 'Report Obstacle' }} />
+          <Stack.Screen name="emergency" options={{ title: language === 'ar' ? 'الطوارئ' : 'Emergency SOS' }} />
+          <Stack.Screen name="report" options={{ title: language === 'ar' ? 'الإبلاغ عن عائق' : 'Report an obstacle' }} />
           <Stack.Screen name="settings" options={{ title: language === 'ar' ? 'الإعدادات' : 'Settings' }} />
         </Stack>
       </View>

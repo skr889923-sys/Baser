@@ -1,3 +1,4 @@
+import { metersAr } from '@baser/navigation';
 import React, { useEffect, useRef, useState } from 'react';
 import { View, TouchableOpacity } from 'react-native';
 import { AppText as Text } from '../src/components/Typography';
@@ -32,7 +33,7 @@ export default function CampusScreen() {
       const data = await CampusNetworkService.list();
       if (epoch.current !== version) return;
       setNetworks(data); setNetworkId(data[0]?.id ?? ''); setStart(''); setBuilding('');
-      if (!data.length) setMessage(ar ? 'لا توجد شبكة ميدانية منشورة وصالحة حاليًا. يمكن لفريق التشغيل تجهيزها من لوحة الإدارة.' : 'No current field-verified network has been published.');
+      if (!data.length) setMessage(ar ? 'لا تتوفر حاليًا مسارات خارجية معتمدة للحرم الجامعي.' : 'No current field-verified network has been published.');
     } catch (e) { if (epoch.current === version) setMessage(ar && e instanceof Error ? e.message : 'Could not load campus networks.'); }
     finally { if (epoch.current === version) setBusy(false); }
   };
@@ -45,7 +46,7 @@ export default function CampusScreen() {
       const next = await CampusNetworkService.plan(networkId, start, { buildingId: building }, routeTypePreference);
       if (epoch.current !== version) return;
       if (!next) {
-        const text = ar ? 'لا يوجد مسار يطابق احتياجاتك من هذه البداية، أو أنك عند الوجهة بالفعل.' : 'No suitable path from this start, or you are already at the destination.';
+        const text = ar ? 'أنت عند الوجهة بالفعل أو لا يوجد مسار مناسب من نقطة البداية المحددة.' : 'No suitable path from this start, or you are already at the destination.';
         setMessage(text); VoiceService.speak(text); return;
       }
       setPlan(next);
@@ -53,7 +54,7 @@ export default function CampusScreen() {
         if (!startNavigation(next.route, next.steps, next.destination, next.network)) throw new Error('تعذر بدء الإرشاد لهذا المسار.');
         router.push('/navigation');
       } else {
-        VoiceService.speak(ar ? `المسافة ${next.route.distance_meters} متر إلى ${next.destination.name_ar}.` : `${next.route.distance_meters} metres to ${next.destination.name_en}.`);
+        VoiceService.speak(ar ? `المسافة إلى ${next.destination.name_ar} هي ${metersAr(next.route.distance_meters)}.` : `${next.route.distance_meters} ${next.route.distance_meters === 1 ? 'meter' : 'meters'} to ${next.destination.name_en}.`);
       }
     } catch (e) {
       if (epoch.current !== version) return;
@@ -70,32 +71,31 @@ export default function CampusScreen() {
   );
   const heading = (text: string) => <Text style={{ color: theme.text, fontSize: 22, fontWeight: '800', marginVertical: 18 }}>{text}</Text>;
   return <ScreenShell highContrast={isHighContrast}>
-    {heading(ar ? 'الملاحة الخارجية' : 'Outdoor navigation')}
-    <Text style={{ color: theme.textMuted, fontSize: 17, lineHeight: 26 }}>{ar ? 'اختر نقطة تقف عندها فعليًا، ثم المبنى المطلوب. سنختار المدخل الذي يناسب احتياجاتك.' : 'Choose the point where you are physically standing, then a building. We will select a suitable entrance.'}</Text>
+    <Text style={{ color: theme.textMuted, fontSize: 17, lineHeight: 26 }}>{ar ? 'اختر النقطة التي تقف عندها الآن، ثم اختر المبنى المطلوب. سنختار المدخل الذي يناسب احتياجاتك.' : 'Choose the point where you are physically standing, then a building. We will select a suitable entrance.'}</Text>
     {message ? <Text accessibilityRole="alert" accessibilityLiveRegion="assertive" style={{ color: theme.warning, fontSize: 18, marginVertical: 16 }}>{message}</Text> : null}
     {networks.map(n => choice(n.id, ar ? n.name_ar : n.name_en, n.id === networkId, () => { setNetworkId(n.id); setStart(''); setBuilding(''); }))}
     {network ? <>
-      {heading(ar ? 'أنا أقف الآن عند' : 'I am standing at')}
+      {heading(ar ? 'نقطة البداية' : 'I am standing at')}
       {network.nodes.features.filter(n => n.properties.status === 'active' && n.properties.name_ar.trim() && n.properties.name_en.trim()).map(n => choice(n.properties.id, (ar ? n.properties.name_ar : n.properties.name_en) || n.properties.id, start === n.properties.id, () => setStart(n.properties.id)))}
       {heading(ar ? 'الوجهة' : 'Destination')}
       {network.buildings.features.map(b => choice(b.properties.id, ar ? b.properties.name_ar : b.properties.name_en, building === b.properties.id, () => setBuilding(b.properties.id)))}
       {heading(ar ? 'احتياجات المسار' : 'Route needs')}
       {([
-        ['safe_accessible', 'مهيأ للكراسي والتوجيه الصوتي', 'Wheelchair and voice guidance'],
-        ['wheelchair', 'كرسي متحرك', 'Wheelchair'],
-        ['blind_friendly', 'مكفوف أو ضعيف بصر', 'Blind or low vision'],
+        ['safe_accessible', 'مهيّأ للكراسي المتحركة والإرشاد الصوتي', 'Wheelchair and voice guidance'],
+        ['wheelchair', 'مناسب للكراسي المتحركة', 'Wheelchair'],
+        ['blind_friendly', 'مناسب للمكفوفين وضعاف البصر', 'Blind or low vision'],
         ['fastest', 'أقصر مسار — قد يحتوي على سلالم', 'Shortest route — may include stairs'],
       ] as [RouteType, string, string][]).map(([id, arabic, english]) => choice(id, ar ? arabic : english, routeTypePreference === id, () => setRoutePreference(id)))}
-      <PrimaryButton theme={theme} title={busy ? (ar ? 'نتحقق من المسار...' : 'Checking route...') : (ar ? 'عرض المسار' : 'Preview route')}
+      <PrimaryButton theme={theme} title={busy ? (ar ? 'نتحقق من المسار…' : 'Checking route...') : (ar ? 'عرض المسار' : 'Preview route')}
         accessibilityLabel={ar ? 'حساب المسار المناسب' : 'Calculate suitable route'} disabled={busy || !start || !building} onPress={() => calculate(false)} />
     </> : null}
     {plan ? <View style={{ marginVertical: 16 }}>
-      {heading(ar ? `${plan.destination.name_ar} · ${plan.route.distance_meters} متر` : `${plan.destination.name_en} · ${plan.route.distance_meters} m`)}
+      {heading(ar ? `${plan.destination.name_ar} · ${metersAr(plan.route.distance_meters)}` : `${plan.destination.name_en} · ${plan.route.distance_meters} m`)}
       <View style={{ height: 240, borderRadius: 18, overflow: 'hidden', marginBottom: 16 }}>
         <MapWrapper location={null} destination={plan.destination} segments={plan.network.segments} />
       </View>
       {plan.steps.map(step => <Text key={step.id} style={{ color: theme.text, fontSize: 18, lineHeight: 28, marginBottom: 12 }}>{step.step_order}. {ar ? step.instruction_ar : step.instruction_en}</Text>)}
-      <PrimaryButton theme={theme} title={ar ? 'أنا عند البداية — ابدأ الإرشاد' : 'I am at the start — begin guidance'}
+      <PrimaryButton theme={theme} title={ar ? 'أنا عند نقطة البداية، ابدأ الإرشاد' : 'I am at the start — begin guidance'}
         accessibilityLabel={ar ? 'تأكيد موقعي عند البداية وبدء الإرشاد' : 'Confirm I am at the start and begin guidance'} disabled={busy} onPress={() => calculate(true)} />
     </View> : null}
     <PrimaryButton theme={theme} title={ar ? 'تحديث الشبكات' : 'Refresh networks'} accessibilityLabel={ar ? 'تحديث شبكات الحرم' : 'Refresh campus networks'} disabled={busy} onPress={load} variant="secondary" />

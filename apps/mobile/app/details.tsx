@@ -1,3 +1,4 @@
+import { guidanceAr, metersAr } from '@baser/navigation';
 import React, { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, StyleSheet, TouchableOpacity, View } from 'react-native';
 import { AppText as Text } from '../src/components/Typography';
@@ -53,17 +54,17 @@ export default function DetailsScreen() {
         if (!dest) return unavailable(language === 'ar' ? 'الوجهة غير متاحة.' : 'Destination unavailable.');
         if (startPointId === dest.id) return unavailable(language === 'ar' ? 'أنت عند الوجهة التي اخترتها.' : 'You are already at the selected destination.');
         if (!startPointId || !points.some(p => p.id === startPointId)) {
-          return unavailable(language === 'ar' ? 'امسح رمز QR في موقعك لتأكيد نقطة البداية لهذه الوجهة.' : 'Scan a QR tag at your position to confirm the start for this destination.');
+          return unavailable(language === 'ar' ? guidanceAr.needStart : 'Scan a QR tag at your position to confirm the start for this destination.');
         }
         const plan = await NavigationService.findGuidance(startPointId, dest.id, routeTypePreference, points);
         if (!current()) return;
-        if (!plan) return unavailable(language === 'ar' ? 'لا يوجد مسار متاح بتعليمات مكتملة يطابق احتياجاتك.' : 'No available route with complete guidance meets your needs.');
+        if (!plan) return unavailable(language === 'ar' ? guidanceAr.noRoute : 'No available route with complete guidance meets your needs.');
         const bestRoute = plan.route;
         setRoute(bestRoute);
         setSteps(plan.steps);
         VoiceService.speak(language === 'ar'
-          ? `المسافة إلى ${dest.name_ar} هي ${bestRoute.distance_meters} متر. اضغط بدء الإرشاد للمتابعة.`
-          : `Distance to ${dest.name_en} is ${bestRoute.distance_meters} metres. Press start guidance to continue.`);
+          ? `المسافة إلى ${dest.name_ar} هي ${metersAr(bestRoute.distance_meters)}. اضغط على «ابدأ الإرشاد الصوتي» للمتابعة.`
+          : `The distance to ${dest.name_en} is ${bestRoute.distance_meters} ${bestRoute.distance_meters === 1 ? 'meter' : 'meters'}. Select Start voice guidance to continue.`);
       } catch {
         if (current()) unavailable(language === 'ar' ? 'تعذر تحميل بيانات المسار. تحقق من الاتصال ثم أعد المحاولة.' : 'Could not load route data. Check your connection and try again.');
       } finally {
@@ -88,7 +89,7 @@ export default function DetailsScreen() {
       const ids = new Set(points.map(candidate => candidate.id));
       if (!fresh || !freshPoint || !freshSteps.every(step => ids.has(step.from_point_id) && ids.has(step.to_point_id)) || !startNavigation(fresh, freshSteps, freshPoint)) {
         setRoute(null);
-        const message = language === 'ar' ? 'تغيرت حالة المسار أو لم يعد مناسباً. أعد اختيار الوجهة.' : 'The route changed or is no longer suitable. Select your destination again.';
+        const message = language === 'ar' ? 'تغيرت حالة المسار أو لم يعد مناسبًا. أعد اختيار الوجهة.' : 'The route changed or is no longer suitable. Select your destination again.';
         setError(message);
         VoiceService.speak(message);
         return;
@@ -110,7 +111,7 @@ export default function DetailsScreen() {
       <View style={[styles.centerContainer, { backgroundColor: theme.background }]}>
         <ActivityIndicator size="large" color={theme.accent} />
         <Text style={[styles.loadingText, { color: theme.text }]}>
-          {language === 'ar' ? 'جاري حساب أفضل مسار...' : 'Calculating optimal path...'}
+          {language === 'ar' ? 'جارٍ حساب أفضل مسار…' : 'Calculating optimal path...'}
         </Text>
       </View>
     );
@@ -120,14 +121,14 @@ export default function DetailsScreen() {
     return (
       <View style={[styles.centerContainer, { backgroundColor: theme.background }]}>
         <Text style={[styles.errorText, { color: theme.danger }]}>
-          {error || (language === 'ar' ? 'لا يوجد مسار جاهز لهذه الوجهة حالياً.' : 'No ready route is available for this destination.')}
+          {error || (language === 'ar' ? 'لا يوجد مسار جاهز لهذه الوجهة حاليًا.' : 'No ready route is available for this destination.')}
         </Text>
         <PrimaryButton theme={theme} title={language === 'ar' ? 'تحديد البداية عبر QR' : 'Set start with QR'}
           accessibilityLabel={language === 'ar' ? 'مسح رمز الموقع' : 'Scan location tag'} onPress={() => router.replace({ pathname: '/qr-scanner', params: point ? { destinationId: point.id } : {} })} />
         <PrimaryButton theme={theme} variant="secondary" title={language === 'ar' ? 'إعادة المحاولة' : 'Try again'}
           accessibilityLabel={language === 'ar' ? 'إعادة تحميل المسار' : 'Reload route'} onPress={() => setAttempt(value => value + 1)} />
         <PrimaryButton theme={theme} title={language === 'ar' ? 'الوجهات' : 'Destinations'}
-          accessibilityLabel={language === 'ar' ? 'العودة للوجهات' : 'Back to destinations'} onPress={() => router.replace({ pathname: '/destination', params: startPointId ? { startPointId } : {} })} />
+          accessibilityLabel={language === 'ar' ? 'العودة إلى الوجهات' : 'Back to destinations'} onPress={() => router.replace({ pathname: '/destination', params: startPointId ? { startPointId } : {} })} />
       </View>
     );
   }
@@ -147,8 +148,8 @@ export default function DetailsScreen() {
       <View style={styles.metricsRow}>
         <MetricCard
           theme={theme}
-          value={`${route.estimated_minutes} ${language === 'ar' ? 'د' : 'm'}`}
-          label={language === 'ar' ? 'زمن الوصول' : 'Duration'}
+          value={`${route.estimated_minutes} ${language === 'ar' ? 'د' : 'min'}`}
+          label={language === 'ar' ? 'المدة المتوقعة' : 'Duration'}
         />
         <MetricCard
           theme={theme}
@@ -161,7 +162,7 @@ export default function DetailsScreen() {
         <StatusPill
           theme={theme}
           tone={route.visually_impaired_friendly ? 'success' : 'warning'}
-          text={route.visually_impaired_friendly ? (language === 'ar' ? 'مناسب للمكفوفين' : 'Blind-friendly') : (language === 'ar' ? 'يحتاج انتباه' : 'Needs caution')}
+          text={route.visually_impaired_friendly ? (language === 'ar' ? 'مناسب للمكفوفين' : 'Blind-friendly') : (language === 'ar' ? 'يتطلّب الحذر' : 'Needs caution')}
         />
         <StatusPill
           theme={theme}
@@ -171,7 +172,7 @@ export default function DetailsScreen() {
         <StatusPill
           theme={theme}
           tone={route.wheelchair_accessible ? 'success' : 'normal'}
-          text={route.wheelchair_accessible ? (language === 'ar' ? 'مهيأ للكراسي' : 'Wheelchair ready') : (language === 'ar' ? 'تهيئة عادية' : 'Standard access')}
+          text={route.wheelchair_accessible ? (language === 'ar' ? 'مهيّأ للكراسي المتحركة' : 'Wheelchair ready') : (language === 'ar' ? 'غير مهيّأ للكراسي المتحركة' : 'Not wheelchair accessible')}
         />
       </View>
 
@@ -181,7 +182,7 @@ export default function DetailsScreen() {
         </Text>
         <Text style={[styles.panelText, { color: theme.textMuted }]}>
           {route.visually_impaired_friendly
-            ? (language === 'ar' ? 'المسار مفضل للتوجيه الصوتي ويحتوي على خطوات مناسبة للتنقل الداخلي.' : 'This route is preferred for voice guidance and indoor step navigation.')
+            ? (language === 'ar' ? 'هذا المسار مهيّأ للتنقّل باستخدام الإرشاد الصوتي.' : 'This route is preferred for voice guidance and indoor step navigation.')
             : (language === 'ar' ? 'المسار متاح، لكن يفضل طلب مساعدة إذا كنت غير معتاد على الموقع.' : 'The route is available, but assistance is recommended if the area is unfamiliar.')}
         </Text>
         {hasCaution ? (
@@ -192,7 +193,7 @@ export default function DetailsScreen() {
       </View>
 
       <Text style={[styles.sectionTitle, { color: theme.text }]}>
-        {language === 'ar' ? 'تفضيل حساب المسار' : 'Route preference'}
+        {language === 'ar' ? 'نوع المسار' : 'Route preference'}
       </Text>
 
       <View style={styles.preferenceRow}>
@@ -206,11 +207,10 @@ export default function DetailsScreen() {
           ]}
           onPress={() => setRoutePreference('safe_accessible')}
           accessible={true}
-          accessibilityLabel={language === 'ar' ? 'تفضيل مسار آمن ومهيأ' : 'Prefer safe accessible route'}
+          accessibilityLabel={language === 'ar' ? 'تفضيل المسار المهيّأ' : 'Prefer accessible route'}
           accessibilityState={{ selected: routeTypePreference === 'safe_accessible' }}
         >
-          <Text style={[styles.preferenceCode, { color: theme.accent }]}>SAFE</Text>
-          <Text style={[styles.preferenceText, { color: theme.text }]}>{language === 'ar' ? 'آمن ومهيأ' : 'Safe route'}</Text>
+          <Text style={[styles.preferenceText, { color: theme.text }]}>{language === 'ar' ? 'مسار مهيّأ' : 'Accessible'}</Text>
         </TouchableOpacity>
 
         <TouchableOpacity
@@ -223,11 +223,10 @@ export default function DetailsScreen() {
           ]}
           onPress={() => setRoutePreference('fastest')}
           accessible={true}
-          accessibilityLabel={language === 'ar' ? 'تفضيل أسرع مسار' : 'Prefer fastest route'}
+          accessibilityLabel={language === 'ar' ? 'تفضيل أقصر مسار' : 'Prefer shortest route'}
           accessibilityState={{ selected: routeTypePreference === 'fastest' }}
         >
-          <Text style={[styles.preferenceCode, { color: theme.accent }]}>FAST</Text>
-          <Text style={[styles.preferenceText, { color: theme.text }]}>{language === 'ar' ? 'أسرع مسار' : 'Fastest'}</Text>
+          <Text style={[styles.preferenceText, { color: theme.text }]}>{language === 'ar' ? 'أقصر مسار' : 'Shortest'}</Text>
         </TouchableOpacity>
       </View>
 
@@ -235,7 +234,7 @@ export default function DetailsScreen() {
         theme={theme}
         title={language === 'ar' ? 'ابدأ الإرشاد الصوتي' : 'Start voice guidance'}
         onPress={handleStartNav}
-        accessibilityLabel={language === 'ar' ? 'ابدأ الإرشاد الملاحي الصوتي الآن' : 'Start voice navigation now'}
+        accessibilityLabel={language === 'ar' ? 'ابدأ الإرشاد الصوتي' : 'Start voice navigation now'}
         accessibilityHint={language === 'ar' ? 'اضغط مرتين لبدء التوجيه خطوة بخطوة بالصوت والاهتزاز' : 'Double tap to begin turn-by-turn speech and haptics'}
       />
     </ScreenShell>
@@ -310,12 +309,6 @@ const styles = StyleSheet.create({
     padding: 14,
     minHeight: 92,
     justifyContent: 'center',
-  },
-  preferenceCode: {
-    fontSize: 11,
-    letterSpacing: 1,
-    fontWeight: '900',
-    marginBottom: 8,
   },
   preferenceText: {
     fontSize: 16,

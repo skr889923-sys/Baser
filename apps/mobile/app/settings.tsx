@@ -1,3 +1,4 @@
+import { guidanceAr } from '@baser/navigation';
 import React, { useEffect } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { AppText as Text } from '../src/components/Typography';
@@ -30,7 +31,7 @@ export default function SettingsScreen() {
   useEffect(() => {
     VoiceService.speak(
       language === 'ar'
-        ? 'شاشة الإعدادات. يمكنك تعديل اللغة، التباين، وتفضيل المسار، أو اختبار الصوت والاهتزاز.'
+        ? guidanceAr.settings
         : 'Settings screen. You can change language, contrast, route preference, or test voice and haptics.'
     );
   }, [language]);
@@ -39,15 +40,15 @@ export default function SettingsScreen() {
     const nextLang = language === 'ar' ? 'en' : 'ar';
     setLanguage(nextLang);
     VoiceService.setVoiceLanguage(nextLang);
-    VoiceService.speak(nextLang === 'ar' ? 'تم تحويل التطبيق للغة العربية' : 'Application switched to English');
+    VoiceService.speak(nextLang === 'ar' ? guidanceAr.switchedArabic : 'Application switched to English');
   };
 
   const handleTestFeatures = () => {
     HapticsService.trigger('arrived');
     VoiceService.speak(
       language === 'ar'
-        ? 'تم اختبار الصوت والاهتزاز بنجاح. التطبيق جاهز.'
-        : 'Speech and haptics tested successfully. The app is ready.'
+        ? guidanceAr.test
+        : 'This is a speech and vibration test.'
     );
   };
 
@@ -60,8 +61,8 @@ export default function SettingsScreen() {
     <ScreenShell highContrast={isHighContrast}>
       <HeroPanel
         theme={theme}
-        eyebrow={language === 'ar' ? 'إعدادات الوصول' : 'Accessibility settings'}
-        title={language === 'ar' ? 'اضبط تجربة التوجيه' : 'Tune your guidance experience'}
+        eyebrow={language === 'ar' ? 'إمكانية الوصول' : 'Accessibility settings'}
+        title={language === 'ar' ? 'خصّص الإرشاد' : 'Guidance settings'}
         subtitle={
           language === 'ar'
             ? 'اختر اللغة والتباين ونوع المسار بما يناسب طريقة استخدامك اليومية.'
@@ -72,7 +73,7 @@ export default function SettingsScreen() {
 
       <View style={styles.statusRow}>
         <StatusPill theme={theme} text={language === 'ar' ? 'العربية' : 'English'} />
-        <StatusPill theme={theme} tone={isHighContrast ? 'success' : 'normal'} text={isHighContrast ? (language === 'ar' ? 'تباين عال' : 'High contrast') : (language === 'ar' ? 'تباين عادي' : 'Standard contrast')} />
+        <StatusPill theme={theme} tone={isHighContrast ? 'success' : 'normal'} text={isHighContrast ? (language === 'ar' ? 'تباين عالٍ' : 'High contrast') : (language === 'ar' ? 'تباين عادي' : 'Standard contrast')} />
         <StatusPill theme={theme} tone={isMuted ? 'danger' : 'success'} text={isMuted ? (language === 'ar' ? 'صامت' : 'Muted') : (language === 'ar' ? 'الصوت نشط' : 'Voice on')} />
       </View>
 
@@ -82,12 +83,12 @@ export default function SettingsScreen() {
 
       <ActionTile
         title={language === 'ar' ? 'لغة التطبيق' : 'Application language'}
-        subtitle={language === 'ar' ? 'الحالية: العربية. اضغط للتحويل إلى الإنجليزية.' : 'Current: English. Tap to switch to Arabic.'}
+        subtitle={language === 'ar' ? 'اللغة الحالية هي العربية. اضغط للتبديل إلى الإنجليزية.' : 'Current: English. Tap to switch to Arabic.'}
         label="LANG"
         theme={theme}
         compact
         onPress={toggleLanguage}
-        accessibilityLabel={language === 'ar' ? 'لغة التطبيق الحالية العربية. اضغط للتحويل إلى الإنجليزية' : 'Current language English. Tap to switch to Arabic'}
+        accessibilityLabel={language === 'ar' ? 'لغة التطبيق هي العربية. اضغط للتبديل إلى الإنجليزية' : 'Current language English. Tap to switch to Arabic'}
       />
 
       <ActionTile
@@ -115,8 +116,8 @@ export default function SettingsScreen() {
 
       <View style={styles.preferenceGrid}>
         <ActionTile
-          title={language === 'ar' ? 'مهيأ وآمن' : 'Accessible'}
-          subtitle={language === 'ar' ? 'يفضل المسارات المريحة للمكفوفين.' : 'Prioritizes blind-friendly paths.'}
+          title={language === 'ar' ? 'مسار مهيّأ' : 'Accessible'}
+          subtitle={language === 'ar' ? 'مسار بلا سلالم، مناسب للمكفوفين ومستخدمي الكراسي المتحركة.' : 'Step-free routes for blind users and wheelchair users.'}
           label="SAFE"
           theme={theme}
           selected={routeTypePreference === 'safe_accessible'}
@@ -124,13 +125,13 @@ export default function SettingsScreen() {
           onPress={() => {
             setRoutePreference('safe_accessible');
             HapticsService.trigger('continue');
-            VoiceService.speak(language === 'ar' ? 'تم تفضيل المسار الآمن والمهيأ' : 'Accessible route preference selected');
+            VoiceService.speak(language === 'ar' ? guidanceAr.accessible : 'Accessible route preference selected');
           }}
-          accessibilityLabel={language === 'ar' ? 'تفضيل مسار مهيأ وآمن' : 'Prefer accessible route'}
+          accessibilityLabel={language === 'ar' ? 'تفضيل المسار المهيّأ' : 'Prefer accessible route'}
         />
         <ActionTile
-          title={language === 'ar' ? 'الأسرع' : 'Fastest'}
-          subtitle={language === 'ar' ? 'يقلل الزمن عند توفر مسار مناسب.' : 'Reduces time when a suitable route exists.'}
+          title={language === 'ar' ? 'الأقصر' : 'Shortest'}
+          subtitle={language === 'ar' ? 'يختار أقصر مسار متاح، وقد يتضمّن سلالم.' : 'Chooses the shortest available route, which may include stairs.'}
           label="FAST"
           theme={theme}
           selected={routeTypePreference === 'fastest'}
@@ -138,9 +139,9 @@ export default function SettingsScreen() {
           onPress={() => {
             setRoutePreference('fastest');
             HapticsService.trigger('continue');
-            VoiceService.speak(language === 'ar' ? 'تم تفضيل أسرع مسار' : 'Fastest route preference selected');
+            VoiceService.speak(language === 'ar' ? guidanceAr.shortest : 'Shortest route preference selected');
           }}
-          accessibilityLabel={language === 'ar' ? 'تفضيل أسرع مسار' : 'Prefer fastest route'}
+          accessibilityLabel={language === 'ar' ? 'تفضيل أقصر مسار' : 'Prefer shortest route'}
         />
       </View>
 
@@ -154,9 +155,9 @@ export default function SettingsScreen() {
 
       <PrimaryButton
         theme={theme}
-        title={language === 'ar' ? 'حفظ وإغلاق' : 'Save and exit'}
+        title={language === 'ar' ? 'العودة إلى الرئيسية' : 'Return home'}
         onPress={handleBack}
-        accessibilityLabel={language === 'ar' ? 'حفظ الإعدادات والرجوع للرئيسية' : 'Save settings and return home'}
+        accessibilityLabel={language === 'ar' ? 'العودة إلى الرئيسية' : 'Return home'}
       />
     </ScreenShell>
   );

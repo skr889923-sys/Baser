@@ -1,3 +1,4 @@
+import { guidanceAr, resultCount, searchText } from '@baser/navigation';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { FlatList, StyleSheet, TextInput, TouchableOpacity, View } from 'react-native';
 import { AppText as Text } from '../src/components/Typography';
@@ -17,13 +18,13 @@ import {
 
 type CategoryFilter = 'all' | 'building' | 'restroom' | 'elevator' | 'ramp' | 'services';
 
-const categories: Array<{ key: CategoryFilter; ar: string; en: string; code: string }> = [
-  { key: 'all', ar: 'الكل', en: 'All', code: 'ALL' },
-  { key: 'building', ar: 'داخل المباني', en: 'In buildings', code: 'BLD' },
-  { key: 'elevator', ar: 'المصاعد', en: 'Elevators', code: 'LFT' },
-  { key: 'restroom', ar: 'دورات المياه', en: 'Restrooms', code: 'WC' },
-  { key: 'ramp', ar: 'المنحدرات', en: 'Ramps', code: 'RMP' },
-  { key: 'services', ar: 'الخدمات', en: 'Services', code: 'SRV' },
+const categories: Array<{ key: CategoryFilter; ar: string; en: string }> = [
+  { key: 'all', ar: 'الكل', en: 'All' },
+  { key: 'building', ar: 'داخل المباني', en: 'In buildings' },
+  { key: 'elevator', ar: 'المصاعد', en: 'Elevators' },
+  { key: 'restroom', ar: 'دورات المياه', en: 'Restrooms' },
+  { key: 'ramp', ar: 'المنحدرات', en: 'Ramps' },
+  { key: 'services', ar: 'الخدمات', en: 'Services' },
 ];
 
 function getPointCode(type: string) {
@@ -73,12 +74,13 @@ export default function DestinationScreen() {
   useEffect(() => {
     VoiceService.speak(
       language === 'ar'
-        ? 'شاشة اختيار الوجهة. استخدم البحث أو اختر تصنيفاً ثم اضغط على الوجهة المطلوبة.'
+        ? guidanceAr.destination
         : 'Destination selection screen. Use search or select a category, then choose a destination.'
     );
   }, [language]);
 
   const filteredPoints = useMemo(() => {
+    const query = searchText(searchQuery);
     return points.filter(point => {
       const categoryMatch =
         selectedCategory === 'all' ||
@@ -88,25 +90,26 @@ export default function DestinationScreen() {
         (selectedCategory === 'ramp' && point.type === 'ramp') ||
         (selectedCategory === 'services' && (point.type === 'office' || point.type === 'hall'));
 
-      const query = searchQuery.toLowerCase().trim();
-      const searchText = [
+      const searchable = searchText([
         point.name_ar,
         point.name_en,
         point.building?.name_ar, point.building?.name_en, point.building?.code,
         point.description_ar || '',
         point.description_en || '',
-      ].join(' ').toLowerCase();
+      ].join(' '));
 
-      return categoryMatch && (query === '' || searchText.includes(query));
+      return categoryMatch && (query === '' || searchable.includes(query));
     });
   }, [points, searchQuery, selectedCategory]);
 
+  const countText = resultCount(filteredPoints.length, language);
   const announceResultCount = () => {
-    VoiceService.speak(
-      language === 'ar'
-        ? `وجدنا ${filteredPoints.length} وجهات مطابقة.`
-        : `Found ${filteredPoints.length} matching destinations.`
-    );
+    if (loading || error) {
+      VoiceService.speak(error || (language === 'ar' ? 'جارٍ تحميل الوجهات' : 'Loading destinations'));
+      return;
+    }
+    VoiceService.speak(filteredPoints.length ? countText
+      : language === 'ar' ? guidanceAr.noResults : 'No matching results.');
   };
 
   const handleSelectPoint = (point: NavigationPoint) => {
@@ -127,9 +130,9 @@ export default function DestinationScreen() {
           {language === 'ar' ? 'إلى أين تريد الذهاب؟' : 'Where do you want to go?'}
         </Text>
         <View style={styles.statusRow}>
-          <StatusPill theme={theme} text={language === 'ar' ? `${filteredPoints.length} نتيجة` : `${filteredPoints.length} results`} />
+          {!loading && !error && <StatusPill theme={theme} text={countText} />}
           {startPointId ? (
-            <StatusPill theme={theme} tone="success" text={language === 'ar' ? 'بداية من QR' : 'QR start point'} />
+            <StatusPill theme={theme} tone="success" text={language === 'ar' ? 'حُدّدت البداية بالرمز' : 'QR start point'} />
           ) : null}
         </View>
         <TextInput
@@ -139,10 +142,11 @@ export default function DestinationScreen() {
               backgroundColor: theme.surface,
               color: theme.text,
               borderColor: theme.border,
+              direction: language === 'ar' ? 'rtl' : 'ltr',
               textAlign: language === 'ar' ? 'right' : 'left',
             },
           ]}
-          placeholder={language === 'ar' ? 'ابحث عن مبنى، قاعة، مكتب...' : 'Search building, room, office...'}
+          placeholder={language === 'ar' ? 'ابحث عن مبنى أو قاعة أو مكتب…' : 'Search for a building, room or office…'}
           placeholderTextColor={theme.textSoft}
           value={searchQuery}
           onChangeText={setSearchQuery}
@@ -174,9 +178,6 @@ export default function DestinationScreen() {
               accessibilityState={{ selected }}
               activeOpacity={0.82}
             >
-              <Text style={[styles.categoryCode, { color: selected ? theme.accent : theme.textSoft }]}>
-                {category.code}
-              </Text>
               <Text style={[styles.categoryText, { color: theme.text }]}>
                 {language === 'ar' ? category.ar : category.en}
               </Text>
@@ -189,7 +190,7 @@ export default function DestinationScreen() {
         <View
           style={styles.skeletonList}
           accessible={true}
-          accessibilityLabel={language === 'ar' ? 'جاري تحميل الوجهات' : 'Loading destinations'}
+          accessibilityLabel={language === 'ar' ? 'جارٍ تحميل الوجهات' : 'Loading destinations'}
         >
           {[0, 1, 2].map(item => (
             <View key={item} style={[styles.skeletonItem, { backgroundColor: theme.surface, borderColor: theme.borderSoft }]}>
@@ -210,7 +211,7 @@ export default function DestinationScreen() {
           tone="danger"
           theme={theme}
           title={language === 'ar' ? 'تعذر الوصول إلى الوجهات' : 'Destinations are unavailable'}
-          description={language === 'ar' ? 'تحقق من الاتصال ثم أعد المحاولة. لن نفقد بحثك الحالي.' : 'Check the connection and try again. Your current search will be preserved.'}
+          description={language === 'ar' ? 'تحقق من الاتصال ثم أعد المحاولة. سيبقى نص البحث كما هو.' : 'Check the connection and try again. Your current search will be preserved.'}
           actionTitle={language === 'ar' ? 'إعادة المحاولة' : 'Try again'}
           actionLabel={language === 'ar' ? 'إعادة تحميل الوجهات' : 'Reload destinations'}
           onAction={loadPoints}
@@ -258,12 +259,12 @@ export default function DestinationScreen() {
               description={
                 searchQuery || selectedCategory !== 'all'
                   ? (language === 'ar' ? 'غيّر عبارة البحث أو اعرض جميع التصنيفات.' : 'Change the search phrase or show every category.')
-                  : (language === 'ar' ? 'أعد مزامنة البيانات أو استخدم مسح QR لتثبيت موقعك.' : 'Refresh campus data or use a QR tag to set your position.')
+                  : (language === 'ar' ? 'حدّث قائمة الوجهات أو امسح رمز الموقع لتحديد نقطة البداية.' : 'Refresh campus data or use a QR tag to set your position.')
               }
               actionTitle={
                 searchQuery || selectedCategory !== 'all'
-                  ? (language === 'ar' ? 'مسح عوامل البحث' : 'Clear filters')
-                  : (language === 'ar' ? 'مزامنة الوجهات' : 'Refresh destinations')
+                  ? (language === 'ar' ? 'مسح البحث والتصنيف' : 'Clear filters')
+                  : (language === 'ar' ? 'تحديث الوجهات' : 'Refresh destinations')
               }
               actionLabel={
                 searchQuery || selectedCategory !== 'all'
@@ -294,7 +295,6 @@ const styles = StyleSheet.create({
   eyebrow: {
     fontSize: 12,
     fontWeight: '900',
-    letterSpacing: 1,
     textTransform: 'uppercase',
     marginBottom: 8,
   },
@@ -331,12 +331,8 @@ const styles = StyleSheet.create({
     paddingHorizontal: 12,
     paddingVertical: 10,
     minWidth: 96,
-  },
-  categoryCode: {
-    fontSize: 11,
-    fontWeight: '900',
-    letterSpacing: 0.8,
-    marginBottom: 4,
+    minHeight: 44,
+    justifyContent: 'center',
   },
   categoryText: {
     fontSize: 14,
@@ -356,7 +352,7 @@ const styles = StyleSheet.create({
   },
   pointTitleCol: {
     flex: 1,
-    marginLeft: 14,
+    paddingHorizontal: 12,
   },
   pointName: {
     fontSize: 19,
@@ -391,7 +387,7 @@ const styles = StyleSheet.create({
   },
   skeletonCopy: {
     flex: 1,
-    marginLeft: 14,
+    paddingHorizontal: 12,
     gap: 10,
   },
   skeletonLineStrong: {

@@ -1,3 +1,4 @@
+import { guidanceAr } from '@baser/navigation';
 import React, { useEffect } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { useRouter } from 'expo-router';
@@ -13,13 +14,13 @@ export default function HomeScreen() {
   const ar = language === 'ar';
 
   useEffect(() => {
-    void VoiceService.speak(ar ? 'الرئيسية. امسح ملصق الموقع، أو اختر وجهتك. تتوفر المساعدة والطوارئ أسفل القائمة.'
-      : 'Home. Scan a location tag or choose a destination. Help and emergency assistance follow.');
+    void VoiceService.speak(ar ? guidanceAr.home
+      : 'Home. Scan a location tag or choose a destination. Emergency assistance is at the end of the menu.');
   }, [ar]);
 
   const tools = [
-    { path: '/where-am-i', icon: 'GPS', title: ar ? 'أين أنا؟' : 'Where am I?', detail: ar ? 'اسمع اسم أقرب نقطة إليك.' : 'Hear the nearest location.' },
-    { path: '/campus', icon: 'MAP', title: ar ? 'بين مباني الحرم' : 'Around campus', detail: ar ? 'اختر مبنى لتوجيهك إلى مدخله.' : 'Find a route to a building entrance.' },
+    { path: '/where-am-i', icon: 'GPS', title: ar ? 'أين أنا؟' : 'Where am I?', detail: ar ? 'استمع إلى اسم أقرب نقطة إليك.' : 'Hear the nearest location.' },
+    { path: '/campus', icon: 'MAP', title: ar ? 'التنقّل بين المباني' : 'Around campus', detail: ar ? 'اختر مبنى لتوجيهك إلى مدخله.' : 'Find a route to a building entrance.' },
     { path: '/report', icon: 'FIX', title: ar ? 'الإبلاغ عن عائق' : 'Report an obstacle', detail: ar ? 'أبلغ عن ممر مغلق أو مرفق معطّل.' : 'Report a blocked path or facility.' },
     { path: '/settings', icon: 'SET', title: ar ? 'إعدادات الإرشاد' : 'Guidance settings', detail: ar ? 'اضبط اللغة والتباين ونوع المسار.' : 'Adjust language, contrast and routes.' },
   ] as const;
@@ -31,14 +32,14 @@ export default function HomeScreen() {
 
   return (
     <ScreenShell highContrast={isHighContrast}>
-      <HeroPanel theme={theme} code="NAV" eyebrow={ar ? 'بصيره · دليل الحرم' : 'Baseera · Campus guide'}
+      <HeroPanel theme={theme} code="NAV" eyebrow={ar ? 'بصيرة · دليل الحرم' : 'Baseera · Campus guide'}
         title={ar ? 'إلى أين تريد الذهاب؟' : 'Where would you like to go?'}
         subtitle={ar ? 'ابدأ من ملصق الموقع داخل المبنى، أو ابحث عن وجهتك.' : 'Start at a tag inside the building, or look up your destination.'} />
 
       <ActionTile featured theme={theme} label="QR" title={ar ? 'امسح رمز الموقع' : 'Scan a location tag'}
         subtitle={ar ? 'افتح الكاميرا لتسمع اسم المكان.' : 'Open the camera to hear your location.'}
         accessibilityLabel={ar ? 'امسح رمز الموقع' : 'Scan a location tag'}
-        accessibilityHint={ar ? 'يفتح كاميرا قراءة الملصقات' : 'Opens the camera scanner'} onPress={() => open('/qr-scanner')} />
+        accessibilityHint={ar ? 'يفتح الكاميرا لمسح ملصق الموقع' : 'Opens the camera scanner'} onPress={() => open('/qr-scanner')} />
       <ActionTile theme={theme} label="GO" title={ar ? 'اختر وجهتك' : 'Choose a destination'}
         subtitle={ar ? 'ابحث عن قاعة أو مكتب أو مرفق.' : 'Search for a room, office or facility.'}
         accessibilityLabel={ar ? 'اختر وجهتك' : 'Choose a destination'} onPress={() => open('/destination')} />
@@ -51,8 +52,8 @@ export default function HomeScreen() {
         </View>)}
       </View>
       <ActionTile danger compact theme={theme} label="SOS" title={ar ? 'مساعدة طارئة' : 'Emergency assistance'}
-        subtitle={ar ? 'افتح شاشة طلب النجدة من فريق الأمن.' : 'Open the emergency assistance screen.'}
-        accessibilityLabel={ar ? 'طلب مساعدة طوارئ' : 'Emergency assistance'} onPress={() => open('/emergency')} />
+        subtitle={ar ? 'اطلب المساعدة من فريق الأمن.' : 'Open the emergency assistance screen.'}
+        accessibilityLabel={ar ? 'طلب مساعدة طارئة' : 'Emergency assistance'} onPress={() => open('/emergency')} />
     </ScreenShell>
   );
 }

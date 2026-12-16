@@ -1,5 +1,6 @@
 'use client';
 
+import { metersAr, minutesAr } from '@baser/navigation';
 import { HelpField, HelpTip } from '@/components/AdminHelp';
 import { routeHelp } from '@/lib/navigation-help';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -54,8 +55,8 @@ const EMPTY_FORM: RouteForm = {
 };
 
 const routeTypeLabel: Record<RouteType, string> = {
-  fastest: 'الأسرع',
-  safe_accessible: 'آمن ومهيأ',
+  fastest: 'الأقصر',
+  safe_accessible: 'مسار مهيّأ',
   wheelchair: 'كرسي متحرك',
   blind_friendly: 'مهيأ للمكفوفين',
 };
@@ -255,7 +256,7 @@ export default function RoutesPage() {
               onChange={e => setForm({ ...form, start_point_id: e.target.value })}
               className="w-full bg-slate-50 border border-slate-200 rounded-xl px-4 py-2.5 text-sm focus:outline-none focus:border-sky-500"
             >
-              <option value="">اختر نقطة...</option>
+              <option value="">اختر نقطة…</option>
               {points.filter(point => point.is_active).map(point => <option key={point.id} value={point.id}>{point.name_ar}</option>)}
             </select>
           </div>
@@ -268,7 +269,7 @@ export default function RoutesPage() {
               onChange={e => setForm({ ...form, end_point_id: e.target.value })}
               className="w-full bg-slate-50 border border-slate-200 rounded-xl px-4 py-2.5 text-sm focus:outline-none focus:border-sky-500"
             >
-              <option value="">اختر نقطة...</option>
+              <option value="">اختر نقطة…</option>
               {points.filter(point => point.is_active).map(point => <option key={point.id} value={point.id}>{point.name_ar}</option>)}
             </select>
           </div>
@@ -280,10 +281,10 @@ export default function RoutesPage() {
               onChange={e => setForm({ ...form, route_type: e.target.value as RouteType })}
               className="w-full bg-slate-50 border border-slate-200 rounded-xl px-4 py-2.5 text-sm focus:outline-none focus:border-sky-500"
             >
-              <option value="safe_accessible">آمن ومهيأ</option>
+              <option value="safe_accessible">مسار مهيّأ</option>
               <option value="blind_friendly">مهيأ للمكفوفين</option>
               <option value="wheelchair">كرسي متحرك</option>
-              <option value="fastest">الأسرع</option>
+              <option value="fastest">الأقصر</option>
             </select>
           </div>
 
@@ -390,7 +391,7 @@ export default function RoutesPage() {
             disabled={saving}
             className="bg-emerald-600 text-white font-bold py-3 rounded-xl hover:bg-emerald-700 transition-colors disabled:opacity-50"
           >
-            {saving ? 'جاري الحفظ...' : 'حفظ المسار'}
+            {saving ? 'جارٍ الحفظ…' : 'حفظ المسار'}
           </button>
           </fieldset>
         </form>
@@ -401,7 +402,7 @@ export default function RoutesPage() {
           <div className="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden">
             <div className="md:hidden divide-y divide-slate-100">
               {loading ? (
-                <div className="p-6 text-center text-sm text-slate-500">جاري التحميل...</div>
+                <div className="p-6 text-center text-sm text-slate-500">جارٍ التحميل…</div>
               ) : routes.length === 0 ? (
                 <div className="p-6 text-center text-sm text-slate-500">لا توجد مسارات محفوظة بعد.</div>
               ) : routes.map(route => (
@@ -433,7 +434,7 @@ export default function RoutesPage() {
                       <div className="rounded-xl bg-slate-50 p-3">
                         <div className="text-xs font-bold text-slate-500 mb-1">المسافة</div>
                         <div className="font-bold text-slate-800">{route.distance_meters} م</div>
-                        <div className="text-xs text-slate-500 mt-1">{route.estimated_minutes} دقيقة</div>
+                        <div className="text-xs text-slate-500 mt-1">{minutesAr(route.estimated_minutes)}</div>
                       </div>
 
                       <div className="rounded-xl bg-slate-50 p-3">
@@ -477,7 +478,7 @@ export default function RoutesPage() {
                 </thead>
                 <tbody className="divide-y divide-slate-100 text-sm">
                 {loading ? (
-                  <tr><td colSpan={6} className="p-8 text-center text-slate-500">جاري التحميل...</td></tr>
+                  <tr><td colSpan={6} className="p-8 text-center text-slate-500">جارٍ التحميل…</td></tr>
                 ) : routes.length === 0 ? (
                   <tr><td colSpan={6} className="p-8 text-center text-slate-500">{error ? 'تعذر تأكيد بيانات المسارات.' : 'لا توجد مسارات محفوظة بعد.'}</td></tr>
                 ) : routes.map(route => (
@@ -501,7 +502,7 @@ export default function RoutesPage() {
                     </td>
                     <td className="p-4 text-slate-600">
                       <div>{route.distance_meters} م</div>
-                      <div className="text-xs text-slate-400 mt-1">{route.estimated_minutes} دقيقة</div>
+                      <div className="text-xs text-slate-400 mt-1">{minutesAr(route.estimated_minutes)}</div>
                     </td>
                     <td className="p-4">
                       <select
@@ -546,7 +547,7 @@ export default function RoutesPage() {
                     <span className="text-xs text-slate-600">{directions[step.direction]?.[0] ?? 'اتجاه غير محدد'} · الاهتزاز {hapticLabels[step.haptic_pattern] ?? 'غير محدد'}</span>
                   </div>
                   <p className="text-sm font-bold text-slate-800 leading-6">{step.instruction_ar}</p>
-                  <p className="text-xs text-slate-500 mt-2">{step.distance_meters} متر</p>
+                  <p className="text-xs text-slate-500 mt-2">{metersAr(step.distance_meters)}</p>
                 </div>
               ))}
             </div>

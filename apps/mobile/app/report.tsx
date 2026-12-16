@@ -1,3 +1,4 @@
+import { guidanceAr } from '@baser/navigation';
 import React, { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, StyleSheet, TextInput, View } from 'react-native';
 import { AppText as Text } from '../src/components/Typography';
@@ -37,7 +38,7 @@ const reportTypes: Array<{ key: ReportType; ar: string; en: string; code: string
   },
   {
     key: 'broken_elevator',
-    ar: 'مصعد معطل',
+    ar: 'مصعد متعطّل',
     en: 'Broken elevator',
     code: 'LFT',
     descAr: 'مصعد لا يعمل أو غير آمن للاستخدام.',
@@ -84,7 +85,7 @@ export default function ReportScreen() {
   useEffect(() => {
     VoiceService.speak(
       language === 'ar'
-        ? 'شاشة الإبلاغ عن عائق. اختر نوع المشكلة، ويمكنك إضافة وصف مختصر قبل الإرسال.'
+        ? guidanceAr.report
         : 'Report obstacle screen. Choose the issue type, and optionally add a short description before sending.'
     );
   }, [language]);
@@ -101,16 +102,17 @@ export default function ReportScreen() {
     setLoading(true); setError('');
     try {
       const coordinates = await requestCoordinates(Location);
+      const issue = reportTypes.find(item => item.key === reportType);
       const saved = await RequestService.submit('report', {
         ...coordinates,
         report_type: reportType,
-        title: language === 'ar' ? `بلاغ عائق: ${reportType}` : `Obstacle report: ${reportType}`,
-        description: description.trim() || (language === 'ar' ? 'بلاغ بدون تفاصيل إضافية' : 'Report without additional details'),
+        title: issue?.[language] ?? (language === 'ar' ? 'بلاغ عن عائق' : 'Obstacle report'),
+        description: description.trim() || (language === 'ar' ? 'بلاغ دون تفاصيل إضافية' : 'Report without additional details'),
       });
       if (mounted.current) {
         setReceipt(saved);
         HapticsService.trigger('arrived');
-        VoiceService.speak(language === 'ar' ? 'تم تأكيد حفظ البلاغ. يمكنك الاحتفاظ برقمه للمتابعة.' : 'Report saved. Keep its reference for follow-up.');
+        VoiceService.speak(language === 'ar' ? guidanceAr.reportSaved : 'Report saved. Keep its reference for follow-up.');
       }
     } catch (cause) {
       const message = requestErrorMessage(cause, language);
@@ -143,19 +145,19 @@ export default function ReportScreen() {
   if (receipt) return (
     <ScreenShell highContrast={isHighContrast}>
       <HeroPanel theme={theme} code="RPT" eyebrow={language === 'ar' ? 'إيصال البلاغ' : 'Report receipt'}
-        title={language === 'ar' ? 'تم تأكيد حفظ البلاغ' : 'Report saved'}
-        subtitle={language === 'ar' ? 'حفظ البلاغ لا يعني إزالة العائق. تجنب المرور بالمكان غير الآمن حتى تتأكد إتاحته.' : 'A saved report does not mean the obstacle is removed. Avoid an unsafe path until its availability is confirmed.'} />
+        title={language === 'ar' ? 'حُفظ بلاغك' : 'Report saved'}
+        subtitle={language === 'ar' ? 'قد يبقى العائق بعد حفظ البلاغ. تجنّب المرور بالمكان حتى تتأكد من زوال العائق.' : 'A saved report does not mean the obstacle is removed. Avoid an unsafe path until its availability is confirmed.'} />
       <Text selectable style={{ color: theme.text, marginBottom: 16 }}>{language === 'ar' ? 'رقم البلاغ' : 'Report ID'}: {receipt.id}</Text>
       <Text accessibilityLiveRegion="polite" style={{ color: theme.text, marginBottom: 16 }}>
         {language === 'ar' ? 'آخر حالة مؤكدة' : 'Last confirmed status'}: {reportStatusLabels[receipt.status]?.[language === 'ar' ? 'ar' : 'en'] || (language === 'ar' ? 'غير معروفة' : 'Unknown')}
       </Text>
       <Text style={{ color: theme.textMuted, marginBottom: 16 }}>{receipt.location_available
         ? (language === 'ar' ? 'أُرفقت إحداثيات الموقع وقت الإرسال.' : 'Coordinates were attached at submission.')
-        : (language === 'ar' ? 'لم تتوفر إحداثيات؛ يعتمد تحديد المكان على وصفك.' : 'Coordinates unavailable; your description identifies the location.')}</Text>
+        : (language === 'ar' ? 'تعذّر تحديد الإحداثيات. يعتمد الفريق على وصفك للمكان.' : 'Coordinates unavailable; your description identifies the location.')}</Text>
       {error ? <Text accessibilityRole="alert" style={{ color: theme.danger }}>{error}</Text> : null}
       <PrimaryButton theme={theme} title={language === 'ar' ? 'تحديث حالة البلاغ' : 'Refresh report status'} accessibilityLabel={language === 'ar' ? 'تحديث حالة البلاغ' : 'Refresh report status'} onPress={refreshReceipt} disabled={loading} variant="secondary" />
       <PrimaryButton theme={theme} title={language === 'ar' ? 'بلاغ آخر' : 'Another report'} accessibilityLabel={language === 'ar' ? 'إنشاء بلاغ آخر' : 'Create another report'} onPress={startNewReport} disabled={loading} />
-      <PrimaryButton theme={theme} title={language === 'ar' ? 'الرجوع للرئيسية' : 'Return home'} accessibilityLabel={language === 'ar' ? 'الرجوع للرئيسية' : 'Return home'} onPress={() => router.replace('/home')} variant="secondary" />
+      <PrimaryButton theme={theme} title={language === 'ar' ? 'العودة إلى الرئيسية' : 'Return home'} accessibilityLabel={language === 'ar' ? 'العودة إلى الرئيسية' : 'Return home'} onPress={() => router.replace('/home')} variant="secondary" />
     </ScreenShell>
   );
 
@@ -203,13 +205,15 @@ export default function ReportScreen() {
             backgroundColor: theme.surface,
             color: theme.text,
             borderColor: theme.borderSoft,
+            direction: language === 'ar' ? 'rtl' : 'ltr',
+            textAlign: language === 'ar' ? 'right' : 'left',
           },
         ]}
         multiline={true}
         maxLength={4000}
         editable={!loading}
         numberOfLines={4}
-        placeholder={language === 'ar' ? 'مثال: العائق أمام قاعة 101 في الجهة اليمنى...' : 'Example: obstacle in front of room 101 on the right side...'}
+        placeholder={language === 'ar' ? 'مثال: العائق على يمين باب القاعة 101…' : 'Example: obstacle in front of room 101 on the right side...'}
         placeholderTextColor={theme.textSoft}
         value={description}
         onChangeText={setDescription}
@@ -219,7 +223,7 @@ export default function ReportScreen() {
 
       <PrimaryButton
         theme={theme}
-        title={loading ? (language === 'ar' ? 'جاري إرسال البلاغ...' : 'Submitting report...') : (language === 'ar' ? 'إرسال البلاغ' : 'Submit report')}
+        title={loading ? (language === 'ar' ? 'جارٍ إرسال البلاغ…' : 'Submitting report...') : (language === 'ar' ? 'إرسال البلاغ' : 'Submit report')}
         onPress={handleSubmit}
         disabled={loading}
         accessibilityLabel={language === 'ar' ? 'إرسال البلاغ الآن' : 'Submit report now'}

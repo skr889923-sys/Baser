@@ -166,7 +166,7 @@ export default function AdminShell({ children }: { children: React.ReactNode }) 
     return <>{children}</>;
   }
 
-  if (checking) return <main className="p-10 text-center" role="status">جاري التحقق من جلسة الدخول والصلاحيات…</main>;
+  if (checking) return <main className="p-10 text-center" role="status">جارٍ التحقق من جلسة الدخول والصلاحيات…</main>;
   if (!canAccessPage(role, pathname)) return (
     <main className="mx-auto max-w-xl space-y-5 p-10 text-center">
       <p role="alert">{accessError || 'لا يملك حسابك صلاحية الوصول إلى هذه الصفحة.'}</p>
@@ -207,7 +207,7 @@ export default function AdminShell({ children }: { children: React.ReactNode }) 
               </span>
             </span>
             <span className="min-w-0">
-              <span className="block truncate text-lg font-black tracking-[-0.03em]">بصيره</span>
+              <span className="block truncate text-lg font-black tracking-[-0.03em]">بصيرة</span>
               <span className="mt-1 block truncate text-[11px] font-bold tracking-wide text-[#8bd2cc]">
                 منصة تشغيل الملاحة
               </span>
@@ -329,7 +329,7 @@ export default function AdminShell({ children }: { children: React.ReactNode }) 
               </button>
               <div className="min-w-0">
                 <div className="flex items-center gap-2">
-                  <span className="hidden text-[11px] font-black tracking-wide text-[#23887f] sm:inline">بصيره /</span>
+                  <span className="hidden text-[11px] font-black tracking-wide text-[#23887f] sm:inline">بصيرة /</span>
                   <h1 className="truncate text-base font-black tracking-tight text-slate-950 sm:text-lg">
                     {currentPage?.label || 'لوحة التحكم'}
                   </h1>

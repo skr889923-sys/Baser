@@ -1,3 +1,4 @@
+import { guidanceAr } from '@baser/navigation';
 import React, { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, StyleSheet, TextInput, View } from 'react-native';
 import { AppText as Text } from '../src/components/Typography';
@@ -26,11 +27,11 @@ export default function EmergencyScreen() {
   const mounted = useRef(true);
   const terminal = receipt?.status === 'resolved' || receipt?.status === 'cancelled';
   const statusText = receipt ? ({
-    new: ar ? 'تم حفظ الطلب — بانتظار تأكيد استلام الأمن' : 'Request saved — awaiting staff acknowledgement',
+    new: ar ? guidanceAr.emergencySaved : 'Request saved — awaiting staff acknowledgement',
     contacted: ar ? 'أكد فريق الأمن استلام الطلب' : 'Staff acknowledged your request',
     arrived: ar ? 'سجّل فريق الأمن وصوله' : 'Staff reported arrival',
     resolved: ar ? 'أُغلق الطلب بعد المعالجة' : 'Request resolved',
-    cancelled: ar ? 'تم تأكيد إلغاء الطلب' : 'Cancellation confirmed',
+    cancelled: ar ? guidanceAr.emergencyCancelled : 'Cancellation confirmed',
     investigating: '', rejected: '',
   })[receipt.status] : '';
 
@@ -122,40 +123,40 @@ export default function EmergencyScreen() {
     <ScreenShell highContrast={isHighContrast}>
       <HeroPanel theme={theme} code="SOS"
         eyebrow={ar ? 'طلب مساعدة' : 'Request assistance'}
-        title={receipt ? (ar ? 'متابعة طلب الطوارئ' : 'Track your SOS') : (ar ? 'هل تحتاج مساعدة؟' : 'Do you need help?')}
-        subtitle={ar ? 'إذا كانت المساعدة عاجلة ولم يتأكد استلام الطلب، اطلبها مباشرة من فريق الموقع.' : 'If help is urgent and acknowledgement is unconfirmed, contact site staff directly.'} />
+        title={receipt ? (ar ? 'متابعة طلب الطوارئ' : 'Track your SOS') : (ar ? 'هل تحتاج إلى مساعدة؟' : 'Do you need help?')}
+        subtitle={ar ? 'إذا احتجت إلى مساعدة عاجلة ولم يؤكّد فريق الأمن استلام طلبك، فتواصل معه مباشرة.' : 'If help is urgent and acknowledgement is unconfirmed, contact site staff directly.'} />
       {error ? <Text style={[styles.sosDescription, { color: theme.danger }]} accessibilityRole="alert" accessibilityLiveRegion="assertive">{error}</Text> : null}
-      {busy ? <ActivityIndicator size="large" color={theme.danger} accessibilityLabel={ar ? 'جاري التحقق من الطلب' : 'Checking request'} /> : null}
+      {busy ? <ActivityIndicator size="large" color={theme.danger} accessibilityLabel={ar ? 'جارٍ التحقق من الطلب' : 'Checking request'} /> : null}
       {receipt ? (
         <View style={[styles.sosPanel, surfaceStyle(theme)]}>
           <StatusPill theme={theme} tone={terminal ? 'normal' : 'warning'} text={statusText} />
           <Text selectable style={[styles.sosDescription, { color: theme.text }]}>{ar ? 'رقم الطلب' : 'Request ID'}: {receipt.id}</Text>
           <Text style={[styles.sosDescription, { color: theme.textMuted }]}>{receipt.location_available
-            ? (ar ? 'أُرسلت إحداثيات الموقع وقت إنشاء الطلب؛ الموقع لا يتحدث تلقائيًا.' : 'Coordinates were sent when the request was created; location is not updated automatically.')
-            : (ar ? 'الموقع الجغرافي غير متاح. لم تُرسل إحداثيات؛ يحتاج الفريق إلى وصف مكانك.' : 'Location unavailable. No coordinates were sent; staff need a description of your position.')}</Text>
+            ? (ar ? 'أُرسلت إحداثيات موقعك عند إنشاء الطلب. لن يتغيّر الموقع المرفق تلقائيًا إذا انتقلت إلى مكان آخر.' : 'Coordinates were sent when the request was created; location is not updated automatically.')
+            : (ar ? 'تعذّر إرسال إحداثيات موقعك. يعتمد الفريق على وصفك للمكان.' : 'Location unavailable. No coordinates were sent; staff need a description of your position.')}</Text>
           {!terminal ? <PrimaryButton theme={theme} title={ar ? 'تحديث حالة الطلب' : 'Refresh status'} accessibilityLabel={ar ? 'تحديث حالة الطلب' : 'Refresh status'} onPress={refresh} disabled={busy} variant="secondary" /> : null}
         </View>
       ) : (
         <View style={[styles.sosPanel, surfaceStyle(theme)]}>
-          <Text style={[styles.sosDescription, { color: theme.text }]}>{ar ? 'صف مكانك إن أمكن؛ قد يتعذر تحديد الموقع داخل المبنى.' : 'Describe your position if possible; location may be unavailable indoors.'}</Text>
+          <Text style={[styles.sosDescription, { color: theme.text }]}>{ar ? 'صِف مكانك إن أمكن. قد يتعذّر تحديد موقعك داخل المبنى.' : 'Describe your position if possible; location may be unavailable indoors.'}</Text>
           <TextInput value={description} onChangeText={setDescription} multiline maxLength={1500} editable={!busy}
             accessibilityLabel={ar ? 'وصف مكانك لفريق المساعدة' : 'Describe your position to responders'}
             placeholder={ar ? 'المبنى، الطابق، أقرب باب أو معلم…' : 'Building, floor, nearest door or landmark…'} placeholderTextColor={theme.textMuted}
-            style={{ width: '100%', minHeight: 90, padding: 14, color: theme.text, borderColor: theme.border, borderWidth: 1, borderRadius: 12, marginBottom: 16, textAlign: ar ? 'right' : 'left' }} />
+            style={{ width: '100%', minHeight: 90, padding: 14, fontSize: 16, lineHeight: 24, color: theme.text, borderColor: theme.border, borderWidth: 1, borderRadius: 12, marginBottom: 16, direction: ar ? 'rtl' : 'ltr', textAlign: ar ? 'right' : 'left' }} />
           <PrimaryButton theme={theme} title={ar ? 'تأكيد طلب المساعدة' : 'Confirm help request'} onPress={submit} variant="danger" disabled={busy}
             accessibilityLabel={ar ? 'تأكيد إرسال طلب مساعدة عاجلة' : 'Confirm urgent help request'} />
         </View>
       )}
       {receipt && !terminal ? (
         confirmCancel ? <View style={[styles.sosPanel, surfaceStyle(theme)]}>
-          <Text style={[styles.sosDescription, { color: theme.text }]}>{ar ? 'هل لم تعد بحاجة إلى المساعدة؟ يبقى الطلب نشطًا حتى يتأكد الإلغاء من الخادم.' : 'Do you no longer need help? The request stays active until cancellation is confirmed.'}</Text>
+          <Text style={[styles.sosDescription, { color: theme.text }]}>{ar ? 'هل تريد إلغاء طلب المساعدة؟ سيبقى الطلب نشطًا حتى يتأكّد إلغاؤه.' : 'Cancel your help request? The request stays active until cancellation is confirmed.'}</Text>
           <PrimaryButton theme={theme} title={ar ? 'نعم، ألغِ طلب المساعدة' : 'Yes, cancel help request'} accessibilityLabel={ar ? 'تأكيد إلغاء الطلب' : 'Confirm cancellation'} onPress={cancel} disabled={busy} variant="danger" />
           <PrimaryButton theme={theme} title={ar ? 'أبقِ الطلب نشطًا' : 'Keep request active'} accessibilityLabel={ar ? 'أبقِ الطلب نشطًا' : 'Keep request active'} onPress={() => setConfirmCancel(false)} disabled={busy} variant="secondary" />
         </View> : <PrimaryButton theme={theme} title={ar ? 'لم أعد بحاجة إلى المساعدة' : 'I no longer need help'} accessibilityLabel={ar ? 'مراجعة إلغاء طلب المساعدة' : 'Review cancellation'} onPress={() => setConfirmCancel(true)} variant="secondary" disabled={busy} />
       ) : null}
       {terminal ? <PrimaryButton theme={theme} title={ar ? 'طلب مساعدة جديد' : 'New help request'} accessibilityLabel={ar ? 'بدء طلب جديد' : 'Start a new request'} onPress={newRequest} disabled={busy} /> : null}
-      {receipt && !terminal ? <Text style={[styles.sosDescription, { color: theme.textMuted }]}>{ar ? 'الرجوع للرئيسية يوقف التنبيه اللمسي فقط؛ طلب المساعدة يبقى مفتوحًا.' : 'Returning home stops the haptic alert; the help request remains open.'}</Text> : null}
-      <PrimaryButton theme={theme} title={ar ? 'الرجوع للرئيسية' : 'Return home'} accessibilityLabel={ar ? 'الرجوع للرئيسية دون إلغاء الطلب' : 'Return home without cancelling'} onPress={() => router.replace('/home')} variant="ghost" disabled={busy} />
+      {receipt && !terminal ? <Text style={[styles.sosDescription, { color: theme.textMuted }]}>{ar ? 'عند العودة إلى الرئيسية، يتوقف الاهتزاز ويبقى طلب المساعدة مفتوحًا.' : 'Returning home stops the haptic alert; the help request remains open.'}</Text> : null}
+      <PrimaryButton theme={theme} title={ar ? 'العودة إلى الرئيسية' : 'Return home'} accessibilityLabel={receipt && !terminal ? (ar ? 'العودة إلى الرئيسية دون إلغاء الطلب' : 'Return home without cancelling') : (ar ? 'العودة إلى الرئيسية' : 'Return home')} onPress={() => router.replace('/home')} variant="ghost" disabled={busy} />
     </ScreenShell>
   );
 }

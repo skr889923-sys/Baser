@@ -514,9 +514,9 @@ export default function MapEditorMap() {
                     value={routeType} 
                     onChange={(e) => setRouteType(e.target.value as RouteType)}
                   >
-                    <option value="blind_friendly">مهيأ للمكفوفين (Blind Friendly)</option>
-                    <option value="fastest">الأسرع (Fastest)</option>
-                    <option value="safe_accessible">آمن وسهل الوصول</option>
+                    <option value="blind_friendly">مهيأ للمكفوفين</option>
+                    <option value="fastest">الأقصر</option>
+                    <option value="safe_accessible">مسار مهيّأ</option>
                     <option value="wheelchair">مهيأ للكراسي المتحركة</option>
                   </select>
 

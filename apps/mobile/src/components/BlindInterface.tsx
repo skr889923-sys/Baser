@@ -467,6 +467,7 @@ const componentStyles = StyleSheet.create({
     textAlign: 'center',
   },
   pill: {
+    maxWidth: '100%',
     alignSelf: 'flex-start',
     flexDirection: 'row',
     alignItems: 'center',
@@ -482,6 +483,7 @@ const componentStyles = StyleSheet.create({
     borderRadius: 4,
   },
   pillText: {
+    flexShrink: 1,
     fontSize: 14,
     lineHeight: 20,
     fontWeight: '900',
@@ -501,7 +503,6 @@ const componentStyles = StyleSheet.create({
     fontSize: 11,
     lineHeight: 14,
     fontWeight: '900',
-    letterSpacing: 0.7,
     marginBottom: 5,
   },
   sectionTitle: {

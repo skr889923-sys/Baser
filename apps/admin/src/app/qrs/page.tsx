@@ -104,7 +104,7 @@ export default function QRsPage() {
     doc.title = 'طباعة ملصق الموقع';
     doc.body.style.cssText = 'text-align:center;font-family:sans-serif;padding:2rem';
     const heading = doc.createElement('h1');
-    heading.textContent = 'نظام بصيره';
+    heading.textContent = 'نظام بصيرة';
     const label = doc.createElement('p');
     label.textContent = content;
     label.dir = 'auto';
@@ -150,7 +150,7 @@ export default function QRsPage() {
             <div>
               <HelpField htmlFor="qr-point" className="block text-sm font-medium text-slate-700 mb-1" label="النقطة الملاحية *" help={qrHelp.point} />
               <select id="qr-point" required value={formData.navigation_point_id} onChange={e => setFormData({...formData, navigation_point_id: e.target.value})} className="w-full border border-slate-300 rounded-lg p-2.5 outline-none focus:ring-2 focus:ring-emerald-500">
-                <option value="">اختر النقطة...</option>
+                <option value="">اختر النقطة…</option>
                 {points.filter(p => p.is_active).map(p => <option key={p.id} value={p.id}>{p.name_ar}</option>)}
               </select>
             </div>
@@ -175,7 +175,7 @@ export default function QRsPage() {
             <div className="md:col-span-2 flex justify-end gap-3 mt-4 border-t pt-6">
               <button type="button" onClick={() => setShowForm(false)} className="px-6 py-2.5 border border-slate-300 text-slate-700 rounded-lg hover:bg-slate-50 font-medium">إلغاء</button>
               <button type="submit" disabled={saving} className="px-6 py-2.5 bg-emerald-600 text-white rounded-lg hover:bg-emerald-700 font-medium disabled:opacity-50">
-                {saving ? 'جاري الحفظ...' : 'توليد وحفظ الكود'}
+                {saving ? 'جارٍ الحفظ…' : 'إنشاء الرمز وحفظه'}
               </button>
             </div>
             </fieldset>
@@ -185,9 +185,9 @@ export default function QRsPage() {
 
       <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-6">
         {loading ? (
-          <div className="col-span-full p-8 text-center text-slate-500">جاري التحميل...</div>
+          <div className="col-span-full p-8 text-center text-slate-500">جارٍ التحميل…</div>
         ) : qrs.length === 0 ? (
-          <div className="col-span-full p-8 text-center text-slate-500 bg-white rounded-2xl border border-slate-200">{readError ? 'تعذر تأكيد قائمة الرموز.' : 'لا توجد أكواد مسجلة بعد.'}</div>
+          <div className="col-span-full p-8 text-center text-slate-500 bg-white rounded-2xl border border-slate-200">{readError ? 'تعذر تأكيد قائمة الرموز.' : 'لا توجد رموز مسجّلة بعد.'}</div>
         ) : (
           qrs.map((qr) => (
             <div key={qr.id} className="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden flex flex-col">
@@ -205,7 +205,7 @@ export default function QRsPage() {
                     <Printer className="w-4 h-4" />
                     طباعة
                   </button>
-                  <HelpTip title="طباعة ملصق الموقع" text="تفتح نافذة طباعة تحتوي على الرمز ومحتواه. بعد تثبيت الملصق، امسحه بتطبيق بصيره وتأكد من اسم النقطة." />
+                  <HelpTip title="طباعة ملصق الموقع" text="تفتح نافذة طباعة تحتوي على الرمز ومحتواه. بعد تثبيت الملصق، امسحه بتطبيق بصيرة وتأكد من اسم النقطة." />
                   <AdminRecordActions table="qr_codes" record={qr} label={qr.code_content} disabled={saving || loading || !!readError} deleteNotice="سيُحذف الرمز وسجل مسحه. تغيير محتواه عند التعديل يتطلب إعادة طباعة الملصق."
                     fields={[{key:'navigation_point_id',label:'نقطة التوجيه',help:qrHelp.point,type:'select',required:true,options:points.filter(point => point.is_active || point.id === qr.navigation_point_id).map(point => [point.id,point.name_ar])},
                       {key:'code_content',label:'محتوى الرمز',help:qrHelp.content,required:true},{key:'location_description_ar',label:'وصف الموقع بالعربية',help:qrHelp.location,type:'textarea',required:true},{key:'location_description_en',label:'وصف الموقع بالإنجليزية',help:qrHelp.location,type:'textarea',required:true}]}

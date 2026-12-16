@@ -2,7 +2,7 @@ import { NavigationPoint, RouteStep, RouteType } from '@baser/types';
 import SupabaseService from './SupabaseService';
 import VoiceService from './VoiceService';
 import HapticsService from './HapticsService';
-import { rankedRoutes, canStartNavigation } from '@baser/navigation';
+import { rankedRoutes, canStartNavigation, guidanceAr } from '@baser/navigation';
 
 class NavigationService {
   // Helper to calculate geospatial distance in meters using the Haversine formula
@@ -83,12 +83,12 @@ class NavigationService {
     let text = isAr ? step.instruction_ar : step.instruction_en;
     
     if (step.direction === 'elevator_up' || step.direction === 'elevator_down') {
-      text += isAr 
-        ? " - تحقّق من وصول المصعد وفتح أبوابه قبل الدخول. بعد الخروج في الطابق المطلوب، أكّد الوصول."
+      text += isAr
+        ? ` — ${guidanceAr.elevator}`
         : " - Check that the elevator has arrived and its doors are open before entering. Confirm arrival after exiting on the required floor.";
     } else if (step.direction === 'stairs_up' || step.direction === 'stairs_down') {
       text += isAr
-        ? " - يرجى الحذر أثناء استخدام السلالم. واضغط على زر تأكيد الوصول عند بلوغ الطابق الجديد."
+        ? ` — ${guidanceAr.stairs}`
         : " - Please be careful using the stairs. Press the confirm button when you reach the new floor.";
     }
 
@@ -101,8 +101,8 @@ class NavigationService {
 
   public async announceDeviation(isAr: boolean = true): Promise<void> {
     const text = isAr 
-      ? 'تنبيه: يبدو أنك انحرفت عن المسار المحدد. يرجى التوقف قليلاً وسنعيد توجيهك.' 
-      : 'Warning: It seems you have deviated from the path. Please stop and we will redirect you.';
+      ? guidanceAr.deviation
+      : 'You may be off the route. Stop and check your location.';
     
     await HapticsService.trigger('warning');
     await VoiceService.speak(text);
@@ -110,7 +110,7 @@ class NavigationService {
 
   public async announceArrival(isAr: boolean = true): Promise<void> {
     const text = isAr 
-      ? 'لقد وصلت إلى وجهتك بأمان. شكراً لاستخدامك تطبيق بصيره.' 
+      ? guidanceAr.arrival
       : 'You have successfully arrived at your destination. Thank you for using Baseera.';
     
     await HapticsService.trigger('arrived');

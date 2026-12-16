@@ -1,3 +1,4 @@
+import { guidanceAr } from '@baser/navigation';
 import React, { useEffect, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { useRouter } from 'expo-router';
@@ -26,8 +27,8 @@ export default function PermissionsScreen() {
 
   useEffect(() => {
     const msg = language === 'ar'
-      ? 'شاشة الصلاحيات. فعّل الموقع لتحديد نقطة البداية، وفعّل الكاميرا لمسح رموز الملاحة داخل المباني.'
-      : 'Permissions screen. Enable location to identify the start point, and camera to scan indoor navigation tags.';
+      ? guidanceAr.permissions
+      : 'Allow location access to find nearby places and camera access to scan location tags.';
     VoiceService.speak(msg);
   }, [language]);
 
@@ -72,8 +73,8 @@ export default function PermissionsScreen() {
         title={language === 'ar' ? 'فعّل أدوات الملاحة' : 'Enable navigation tools'}
         subtitle={
           language === 'ar'
-            ? 'بصيره يعمل بالصوت أولاً، ويحتاج هذه الصلاحيات لبناء مسار دقيق وآمن.'
-            : 'Baseera is voice-first and needs these permissions to build accurate, safe guidance.'
+            ? 'اختر الصلاحيات التي تريد منحها لتطبيق بصيرة. يمكنك المتابعة وتفعيلها عند الحاجة.'
+            : 'Choose which permissions to grant Baseera. You can also continue and grant them later.'
         }
         code="PERM"
       />
@@ -82,12 +83,12 @@ export default function PermissionsScreen() {
         <StatusPill
           theme={theme}
           tone={locationGranted ? 'success' : 'warning'}
-          text={locationGranted ? (language === 'ar' ? 'الموقع مفعل' : 'Location enabled') : (language === 'ar' ? 'الموقع مطلوب' : 'Location needed')}
+          text={locationGranted ? (language === 'ar' ? 'الموقع مفعّل' : 'Location enabled') : (language === 'ar' ? 'الموقع غير مفعّل' : 'Location off')}
         />
         <StatusPill
           theme={theme}
           tone={cameraGranted ? 'success' : 'warning'}
-          text={cameraGranted ? (language === 'ar' ? 'الكاميرا مفعلة' : 'Camera enabled') : (language === 'ar' ? 'الكاميرا مطلوبة' : 'Camera needed')}
+          text={cameraGranted ? (language === 'ar' ? 'الكاميرا مفعّلة' : 'Camera enabled') : (language === 'ar' ? 'الكاميرا غير مفعّلة' : 'Camera off')}
         />
       </View>
 
@@ -95,7 +96,7 @@ export default function PermissionsScreen() {
         title={language === 'ar' ? 'تحديد الموقع' : 'Location access'}
         subtitle={
           language === 'ar'
-            ? 'يساعد على معرفة أقرب نقطة ملاحية وتسجيل موقع الطوارئ والبلاغات.'
+            ? 'يتيح لك معرفة أقرب نقطة وإرفاق موقعك بطلبات الطوارئ والبلاغات.'
             : 'Used to find the nearest navigation point and attach location to SOS and reports.'
         }
         label="GPS"
@@ -104,14 +105,14 @@ export default function PermissionsScreen() {
         onPress={requestLocation}
         accessibilityLabel={
           language === 'ar'
-            ? `صلاحية الموقع. الحالة: ${locationGranted ? 'تم المنح' : 'مطلوبة'}`
-            : `Location permission. Status: ${locationGranted ? 'Granted' : 'Required'}`
+            ? `صلاحية الموقع ${locationGranted ? 'ممنوحة' : 'غير مفعّلة'}`
+            : `Location permission. Status: ${locationGranted ? 'Granted' : 'Request access'}`
         }
         accessibilityHint={language === 'ar' ? 'اضغط مرتين لمنح صلاحية الموقع' : 'Double tap to grant location access'}
       />
 
       <ActionTile
-        title={language === 'ar' ? 'كاميرا رموز QR' : 'QR camera access'}
+        title={language === 'ar' ? 'استخدام الكاميرا' : 'Camera access'}
         subtitle={
           language === 'ar'
             ? 'تحدد موقعك داخل المبنى عند مسح الملصقات الإرشادية.'
@@ -123,18 +124,18 @@ export default function PermissionsScreen() {
         onPress={requestCamera}
         accessibilityLabel={
           language === 'ar'
-            ? `صلاحية الكاميرا. الحالة: ${cameraGranted ? 'تم المنح' : 'مطلوبة'}`
-            : `Camera permission. Status: ${cameraGranted ? 'Granted' : 'Required'}`
+            ? `صلاحية الكاميرا ${cameraGranted ? 'ممنوحة' : 'غير مفعّلة'}`
+            : `Camera permission. Status: ${cameraGranted ? 'Granted' : 'Request access'}`
         }
         accessibilityHint={language === 'ar' ? 'اضغط مرتين لمنح صلاحية الكاميرا' : 'Double tap to grant camera access'}
       />
 
       <PrimaryButton
         theme={theme}
-        title={language === 'ar' ? 'متابعة إلى مركز التحكم' : 'Continue to command hub'}
+        title={language === 'ar' ? 'متابعة إلى القائمة الرئيسية' : 'Continue to main menu'}
         onPress={handleContinue}
         accessibilityLabel={language === 'ar' ? 'متابعة إلى القائمة الرئيسية' : 'Continue to main menu'}
-        accessibilityHint={language === 'ar' ? 'اضغط مرتين لفتح التطبيق' : 'Double tap to open the application'}
+        accessibilityHint={language === 'ar' ? 'اضغط مرتين لفتح القائمة الرئيسية' : 'Double tap to open the main menu'}
       />
     </ScreenShell>
   );

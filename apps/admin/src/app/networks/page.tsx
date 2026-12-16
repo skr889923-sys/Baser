@@ -2,7 +2,7 @@
 import { HelpField, HelpTip } from '@/components/AdminHelp';
 import dynamic from 'next/dynamic';
 import React, { useEffect, useMemo, useState } from 'react';
-import { CampusNetwork, CampusEdge, CampusNode, EdgeFeature, NetworkPath, NetworkValidationError, parseNetwork, findNetworkPath, traversalInstruction } from '@baser/navigation';
+import { CampusNetwork, CampusEdge, CampusNode, EdgeFeature, NetworkPath, NetworkValidationError, parseNetwork, findNetworkPath, traversalInstruction, metersAr } from '@baser/navigation';
 import type { RouteType } from '@baser/types';
 import { supabase } from '@/lib/supabase';
 import NetworkDiagram from '@/components/NetworkDiagram';
@@ -147,8 +147,8 @@ export default function NetworksPage() {
         <HelpField className="font-bold" label="المبنى المقصود" help="اختر مبنى الوجهة في التجربة. تعرض المعاينة المدخل الذي يصل إليه المسار المناسب من البداية المحددة.">
               <select className={inputClass} value={building} onChange={e=>setBuilding(e.target.value)}>{network.buildings.features.map(b=><option key={b.properties.id} value={b.properties.id}>{b.properties.name_ar}</option>)}</select></HelpField>
         <HelpField className="font-bold" label="احتياجات المسار" help="جرّب احتياجات المستخدم. خيار الكرسي يتطلب خصائص عبور مناسبة، وخيار التوجيه الصوتي يعتمد على التعليمات المسجلة. قارن النتيجة عند تغيير الاختيار.">
-              <select className={inputClass} value={profile} onChange={e=>setProfile(e.target.value as RouteType)}><option value="wheelchair">كرسي متحرك</option><option value="safe_accessible">مهيأ للكراسي والتوجيه الصوتي</option><option value="blind_friendly">مكفوف أو ضعيف بصر</option><option value="fastest">الأقصر وقد يحتوي على سلالم</option></select></HelpField>
-        <div className="md:col-span-3" aria-live="polite">{preview.path?<><p className="font-bold text-teal-800">{preview.path.distance_m} متر · {preview.path.legs.length} مقاطع · المدخل: {preview.path.legs.at(-1)?.to.properties.name_ar ?? 'أنت عند الوجهة'}</p><ol className="mt-3 list-inside list-decimal space-y-2 text-slate-600">{preview.path.legs.map((leg,i)=><li key={i}>{traversalInstruction(leg,'ar')}</li>)}</ol></>:<p className="text-amber-800">لا يوجد مسار مطابق. راجع حالة الممرات والمداخل والقياسات؛ لا تُستخدم المسارات غير المتحققة كبديل.</p>}</div>
+              <select className={inputClass} value={profile} onChange={e=>setProfile(e.target.value as RouteType)}><option value="wheelchair">كرسي متحرك</option><option value="safe_accessible">مهيّأ للكراسي المتحركة والإرشاد الصوتي</option><option value="blind_friendly">مناسب للمكفوفين وضعاف البصر</option><option value="fastest">الأقصر وقد يحتوي على سلالم</option></select></HelpField>
+        <div className="md:col-span-3" aria-live="polite">{preview.path?<><p className="font-bold text-teal-800">{metersAr(preview.path.distance_m)} · عدد المقاطع: {preview.path.legs.length} · المدخل: {preview.path.legs.at(-1)?.to.properties.name_ar ?? 'أنت عند الوجهة'}</p><ol className="mt-3 list-inside list-decimal space-y-2 text-slate-600">{preview.path.legs.map((leg,i)=><li key={i}>{traversalInstruction(leg,'ar')}</li>)}</ol></>:<p className="text-amber-800">لا يوجد مسار مطابق. راجع حالة الممرات والمداخل والقياسات؛ لا تُستخدم المسارات غير المتحققة كبديل.</p>}</div>
       </div>
       <fieldset disabled={busy} className="space-y-5 rounded-2xl border border-slate-200 bg-white p-5">
         <h2 className="text-xl font-black">سجل المسح والإغلاق <HelpTip title="سجل المسح والإغلاق" text="اختر المكان أو الممر أولًا. سجّل ما عاينته وتاريخه، ثم حدّث الإتاحة عند حصول تغيير في الموقع." /></h2>

@@ -1,6 +1,6 @@
 {
   "expo": {
-    "name": "Baser",
+    "name": "Baseera",
     "slug": "baser",
     "version": "1.0.0",
     "orientation": "portrait",
@@ -25,14 +25,14 @@
       [
         "expo-camera",
         {
-          "cameraPermission": "يستخدم بصيره الكاميرا لقراءة ملصق الموقع وتحديد نقطة بداية المسار.",
+          "cameraPermission": "يستخدم تطبيق بصيرة الكاميرا لقراءة ملصق الموقع وتحديد نقطة بداية المسار.",
           "recordAudioAndroid": false
         }
       ],
       [
         "expo-location",
         {
-          "locationAlwaysAndWhenInUsePermission": "Allow Baser to use your location for precise indoor navigation."
+          "locationAlwaysAndWhenInUsePermission": "Allow Baseera to use your location to find nearby places and include your location in help requests and reports."
         }
       ],
       "expo-secure-store"

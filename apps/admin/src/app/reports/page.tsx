@@ -13,8 +13,8 @@ const reportTypeLabel: Record<ReportType, string> = {
   broken_elevator: 'مصعد متعطل',
   maintenance_work: 'أعمال صيانة',
   crowded: 'ازدحام',
-  qr_issue: 'مشكلة QR',
-  routing_issue: 'مشكلة مسار',
+  qr_issue: 'مشكلة في رمز الموقع',
+  routing_issue: 'مشكلة في المسار',
 };
 
 const statusLabel: Record<ReportStatus, string> = {
@@ -23,6 +23,13 @@ const statusLabel: Record<ReportStatus, string> = {
   resolved: 'تم الحل',
   rejected: 'مرفوض',
 };
+
+function reportTitle(report: Report) {
+  // Older clients put the raw report type in the title.
+  const { title, report_type: type } = report;
+  if (!title || title === `بلاغ عائق: ${type}` || title === `Obstacle report: ${type}`) return reportTypeLabel[type];
+  return title;
+}
 
 export default function ReportsPage() {
   const [reports, setReports] = useState<Report[]>([]);
@@ -121,7 +128,7 @@ export default function ReportsPage() {
 
       <div className="grid grid-cols-1 gap-4">
         {loading ? (
-          <div className="text-center py-20 bg-white rounded-2xl border border-slate-200 text-slate-500">جاري تحميل البلاغات...</div>
+          <div className="text-center py-20 bg-white rounded-2xl border border-slate-200 text-slate-500">جارٍ تحميل البلاغات…</div>
         ) : filteredReports.length > 0 ? (
           filteredReports.map(report => (
             <div key={report.id} className="bg-white p-6 rounded-2xl shadow-sm border border-slate-200 flex flex-col md:flex-row md:items-center justify-between gap-6">
@@ -139,7 +146,7 @@ export default function ReportsPage() {
                     {new Date(report.created_at).toLocaleString('ar-SA')}
                   </span>
                 </div>
-                <h4 className="text-lg font-bold text-slate-800">{report.title || reportTypeLabel[report.report_type]}</h4>
+                <h4 className="text-lg font-bold text-slate-800">{reportTitle(report)}</h4>
                 <p className="text-sm text-slate-600 leading-6">{report.description}</p>
                 <div className="text-xs text-slate-500 font-semibold flex items-center gap-2">
                   <span>موقع البلاغ:</span>
@@ -153,8 +160,8 @@ export default function ReportsPage() {
               </div>
 
               <div className="flex flex-wrap md:flex-col gap-2 shrink-0 justify-end">
-                <HelpTip title="إجراءات معالجة البلاغ" text="«إرسال فريق الصيانة» يسجّل البلاغ قيد المعالجة. اختر «تم حل المشكلة» بعد إزالة العائق، أو «رفض البلاغ» عند إغلاقه دون معالجة، ودوّن السبب عند تحرير البلاغ." />
-                <AdminRecordActions table="reports" record={report} label={report.title || report.id} disabled={saving} deleteNotice="سيُحذف البلاغ نهائيًا ولن يظهر في متابعة صاحبه."
+                <HelpTip title="إجراءات معالجة البلاغ" text="«بدء معالجة البلاغ» يسجّل البلاغ قيد المعالجة. اختر «تم حل المشكلة» بعد إزالة العائق، أو «رفض البلاغ» عند إغلاقه دون معالجة، ودوّن السبب عند تحرير البلاغ." />
+                <AdminRecordActions table="reports" record={report} label={reportTitle(report)} disabled={saving} deleteNotice="سيُحذف البلاغ نهائيًا ولن يظهر في متابعة صاحبه."
                   fields={[{key:'title',label:'العنوان',required:true},{key:'description',label:'الوصف',type:'textarea',required:true},
                     {key:'report_type',label:'نوع البلاغ',help:'اختر الفئة التي تصف المشكلة، مثل مصعد متعطل أو خلل في ملصق الموقع.',type:'select',required:true,options:Object.entries(reportTypeLabel)},
                     {key:'status',label:'الحالة',help:'تظهر الحالة المحفوظة في متابعة البلاغ. اختر «قيد المعالجة» أثناء العمل و«تم الحل» بعد إزالة العائق.',type:'select',required:true,options:Object.entries(statusLabel)},{key:'admin_note',label:'ملاحظة الإدارة',help:'دوّن نتيجة المراجعة أو سبب الإغلاق ليبقى مرتبطًا بسجل البلاغ.',type:'textarea'}]}
@@ -166,7 +173,7 @@ export default function ReportsPage() {
                     onClick={() => updateStatus(report.id, 'investigating')}
                     className="bg-amber-500 text-slate-950 font-bold px-4 py-2 rounded-xl text-xs hover:bg-amber-600 transition-colors"
                   >
-                    إرسال فريق الصيانة
+                    بدء معالجة البلاغ
                   </button>
                 )}
                 {report.status !== 'resolved' && (
@@ -192,7 +199,7 @@ export default function ReportsPage() {
           ))
         ) : (
           <div className="text-center py-20 bg-white rounded-2xl border border-slate-200 text-slate-400">
-            {readError ? 'لم يتسنّ تأكيد جميع بيانات القائمة.' : 'لا توجد بلاغات تطابق التصفية المحددة حالياً.'}
+            {readError ? 'لم يتسنّ تأكيد جميع بيانات القائمة.' : 'لا توجد بلاغات تطابق التصفية المحددة حاليًا.'}
           </div>
         )}
       </div>

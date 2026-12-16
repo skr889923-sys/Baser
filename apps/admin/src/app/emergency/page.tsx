@@ -16,7 +16,7 @@ export default function EmergencyPage() {
   const [requests, setRequests] = useState<EmergencyRequest[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
-  const [connection, setConnection] = useState('جاري توصيل التحديثات المباشرة…');
+  const [connection, setConnection] = useState('جارٍ الاتصال بخدمة التحديثات المباشرة…');
   const [pending, setPending] = useState<string | null>(null);
   const [soundEnabled, setSoundEnabled] = useState(false);
   const audio = useRef<AudioContext | null>(null);
@@ -97,14 +97,14 @@ export default function EmergencyPage() {
   return (
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-4">
-        <div><h2 className="text-2xl font-black text-slate-950">غرفة استجابة الطوارئ</h2><p className="mt-2 text-sm text-slate-600">{connection}</p> <HelpTip title="اتصال غرفة الاستجابة" text="التحديث المباشر يُظهر تغيّر الطلبات عند وصوله. إذا انقطع الاتصال المباشر تحاول الصفحة جلب القائمة دوريًا، ويمكنك تحديثها يدويًا." /></div>
+        <div><h2 className="text-2xl font-black text-slate-950">غرفة الاستجابة للطوارئ</h2><p className="mt-2 text-sm text-slate-600">{connection}</p> <HelpTip title="اتصال غرفة الاستجابة" text="التحديث المباشر يُظهر تغيّر الطلبات عند وصوله. إذا انقطع الاتصال المباشر تحاول الصفحة جلب القائمة دوريًا، ويمكنك تحديثها يدويًا." /></div>
         <div className="flex flex-wrap gap-2">
           <button onClick={enableSound} className="secondary-action" disabled={soundEnabled}>{soundEnabled ? 'التنبيه الصوتي مفعّل' : 'تفعيل تنبيه الطلبات الجديدة'}</button> <HelpTip title="تنبيه الطلبات الجديدة" text="يسمح هذا الزر للمتصفح بتشغيل تنبيه صوتي عند ورود طلب جديد أثناء فتح غرفة الاستجابة. راقب حالة اتصال التحديثات في أعلى الصفحة." />
           <button onClick={refresh} className="secondary-action">تحديث البيانات</button>
         </div>
       </div>
       {error ? <p role="alert" className="rounded-xl border border-red-200 bg-red-50 p-4 text-red-800">{error}</p> : null}
-      {loading ? <p role="status">جاري تحميل الطلبات…</p> : !error && active.length === 0 ? <p className="surface-panel">لا توجد طلبات طوارئ مفتوحة في البيانات المحملة.</p> : null}
+      {loading ? <p role="status">جارٍ تحميل الطلبات…</p> : !error && active.length === 0 ? <p className="surface-panel">لا توجد طلبات طوارئ مفتوحة في البيانات المحملة.</p> : null}
       {active.map(request => (
         <article key={request.id} className="surface-panel space-y-5 border-red-200">
           <div className="flex flex-wrap justify-between gap-3"><strong className="text-red-800">{labels[request.status]}</strong><time className="text-sm text-slate-600">{new Date(request.created_at).toLocaleString('ar-SA')}</time></div>
@@ -112,13 +112,13 @@ export default function EmergencyPage() {
           <p className="whitespace-pre-wrap rounded-xl bg-slate-50 p-4 text-slate-950">{request.message || 'لم يُرسل وصف إضافي.'}</p>
           {request.admin_note && <p className="rounded-xl bg-sky-50 p-3 text-sm text-slate-800">ملاحظة الإدارة: {request.admin_note}</p>}
           {request.latitude != null && request.longitude != null ? (
-            <div className="space-y-2"><p>الإحداثيات وقت الإرسال: <span dir="ltr">{request.latitude.toFixed(5)}, {request.longitude.toFixed(5)}</span></p><p className="text-sm text-slate-600">الموقع لا يتحدث تلقائيًا. تحقق من وصف المكان قبل التوجه.</p></div>
+            <div className="space-y-2"><p>الإحداثيات وقت الإرسال: <span dir="ltr">{request.latitude.toFixed(5)}, {request.longitude.toFixed(5)}</span></p><p className="text-sm text-slate-600">لا تُحدَّث الإحداثيات تلقائيًا. تحقق من وصف المكان قبل التوجه.</p></div>
           ) : <p className="rounded-xl bg-amber-50 p-4 text-amber-900">الموقع الجغرافي غير متاح. لا توجد إحداثيات مؤكدة لهذا الطلب؛ اعتمد على وصف المكان وآلية الاستجابة المعتمدة في الموقع.</p>}
           <div className="flex flex-wrap gap-3">
             {request.status === 'new' ? <span className="inline-flex items-center gap-1"><button disabled={pending !== null} className="primary-action disabled:opacity-50" onClick={() => changeStatus(request, 'contacted')}>تأكيد استلام الطلب</button><HelpTip title="تأكيد استلام الطلب" text="سجّل الاستلام عندما يبدأ الفريق متابعة الطلب. بعد تأكيد الحفظ تظهر حالة الاستلام لصاحب الطلب." /></span> : null}
             {request.status === 'contacted' ? <span className="inline-flex items-center gap-1"><button disabled={pending !== null} className="primary-action disabled:opacity-50" onClick={() => changeStatus(request, 'arrived')}>تسجيل الوصول إلى المستخدم</button><HelpTip title="تسجيل الوصول إلى المستخدم" text="استخدم هذا الإجراء عندما يصل الفريق فعليًا إلى المستخدم ليعكس الطلب آخر مرحلة في الاستجابة." /></span> : null}
             <button disabled={pending !== null} className="secondary-action disabled:opacity-50" onClick={() => changeStatus(request, 'resolved')}>إغلاق الطلب بعد المعالجة</button> <HelpTip title="إغلاق طلب المساعدة" text="بعد إتمام المساعدة، اضغط لتسجيل المعالجة ونقل الطلب إلى قائمة الطلبات المغلقة." />
-            {pending === request.id ? <span role="status">جاري تأكيد الحفظ…</span> : null}
+            {pending === request.id ? <span role="status">جارٍ تأكيد الحفظ…</span> : null}
             {recordActions(request)}
           </div>
         </article>

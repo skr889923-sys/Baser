@@ -67,12 +67,7 @@ export const useNavigationStore = create<NavigationState>((set, get) => ({
       deviationCount: 0,
     });
     
-    // Announce summary on start
     const isAr = get().language === 'ar';
-    const text = isAr 
-      ? `بدء التوجيه إلى ${destination.name_ar}. المسافة الإجمالية ${route.distance_meters} مترًا.`
-      : `Starting guidance to ${destination.name_en}. Total distance is ${route.distance_meters} meters.`;
-    
     // Play audio/haptics
     NavigationService.speakStep(steps[0], isAr);
     NavigationService.triggerHaptic(steps[0]);

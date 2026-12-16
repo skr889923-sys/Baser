@@ -1,3 +1,4 @@
+import { guidanceAr } from '@baser/navigation';
 import React, { useEffect } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { useRouter } from 'expo-router';
@@ -20,8 +21,8 @@ export default function WelcomeScreen() {
   useEffect(() => {
     const timer = setTimeout(() => {
       const welcomeMsg = language === 'ar'
-        ? 'مرحباً بك في بصيره. واجهة صوتية مصممة للمكفوفين. اختر اللغة أو اضغط زر البدء للمتابعة.'
-        : 'Welcome to Baseera. A voice-first interface designed for blind users. Choose a language or press start to continue.';
+        ? guidanceAr.welcome
+        : 'Welcome to Baseera. Choose a guidance language, then select Start setup.';
       VoiceService.speak(welcomeMsg);
     }, 800);
     return () => clearTimeout(timer);
@@ -42,8 +43,8 @@ export default function WelcomeScreen() {
     <ScreenShell highContrast={isHighContrast}>
       <HeroPanel
         theme={theme}
-        eyebrow={language === 'ar' ? 'بصيره · دليل الحرم' : 'Baseera · Campus guide'}
-        title={language === 'ar' ? 'دليلك الصوتي داخل الحرم' : 'Your voice guide on campus'}
+        eyebrow={language === 'ar' ? 'بصيرة · دليل الحرم' : 'Baseera · Campus guide'}
+        title={language === 'ar' ? 'دليلك الصوتي في الحرم الجامعي' : 'Your voice guide on campus'}
         subtitle={
           language === 'ar'
             ? 'امسح ملصق الموقع، واختر وجهتك، وتابع الإرشادات بالصوت والاهتزاز.'
@@ -61,7 +62,7 @@ export default function WelcomeScreen() {
         <View style={styles.languageCell}>
           <ActionTile
             title="العربية"
-            subtitle="صوت وتعليمات عربية"
+            subtitle="إرشادات صوتية بالعربية"
             label="AR"
             theme={theme}
             selected={language === 'ar'}
@@ -90,7 +91,7 @@ export default function WelcomeScreen() {
         theme={theme}
         title={language === 'ar' ? 'ابدأ الإعداد' : 'Start setup'}
         onPress={handleStart}
-        accessibilityLabel={language === 'ar' ? 'ابدأ استخدام تطبيق بصيره' : 'Start Baseera application'}
+        accessibilityLabel={language === 'ar' ? 'ابدأ إعداد تطبيق بصيرة' : 'Start Baseera setup'}
         accessibilityHint={language === 'ar' ? 'اضغط مرتين للانتقال إلى شاشة الصلاحيات' : 'Double tap to proceed to permissions'}
       />
     </ScreenShell>

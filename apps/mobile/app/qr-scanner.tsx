@@ -1,3 +1,4 @@
+import { guidanceAr } from '@baser/navigation';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, AppState, Linking, StyleSheet, View } from 'react-native';
 import { AppText as Text } from '../src/components/Typography';
@@ -58,7 +59,7 @@ function ScannerSession() {
   }, []);
 
   useEffect(() => {
-    void VoiceService.speak(ar ? 'وجّه الكاميرا نحو ملصق الموقع. سيُنطق اسم المكان عند قراءته.'
+    void VoiceService.speak(ar ? guidanceAr.scan
       : 'Point the camera at a location tag. Its location will be spoken when recognized.');
   }, [ar]);
 
@@ -89,7 +90,7 @@ function ScannerSession() {
       if (!mounted.current) return;
       if (!point || !point.is_active) {
         setResult({ state: 'unknown' });
-        void VoiceService.speak(ar ? 'تمت قراءة الرمز. لا يرتبط بموقع متاح.' : 'Code read. It has no available location.');
+        void VoiceService.speak(ar ? guidanceAr.unknownCode : 'Code read. It has no available location.');
         return;
       }
       setResult({ state: 'found', point });
@@ -100,7 +101,7 @@ function ScannerSession() {
     } catch {
       if (!mounted.current) return;
       setResult({ state: 'offline' });
-      void VoiceService.speak(ar ? 'تمت قراءة الرمز. تعذّر التحقق من الموقع.' : 'Code read. Could not verify the location.');
+      void VoiceService.speak(ar ? guidanceAr.scanError : 'Code read. Could not verify the location.');
     }
   }, [ar]);
 
@@ -198,8 +199,8 @@ function ScannerSession() {
           <StatusPill theme={theme} tone="success" text={ar ? 'تم تحديد موقعك' : 'Location identified'} />
           <Text accessibilityRole="header" style={[styles.title, { color: theme.text }]}>{ar ? result.point.name_ar : result.point.name_en}</Text>
           <Text style={[styles.intro, { color: theme.textMuted }]}>{ar ? result.point.audio_instruction_ar : result.point.audio_instruction_en}</Text>
-          <PrimaryButton theme={theme} title={ar ? 'ابدأ التوجيه من هنا' : 'Route from here'}
-            accessibilityLabel={ar ? 'ابدأ التوجيه من هنا' : 'Route from here'}
+          <PrimaryButton theme={theme} title={destinationId ? (ar ? 'اعرض المسار من هنا' : 'Preview route from here') : (ar ? 'اختر وجهتك' : 'Choose a destination')}
+            accessibilityLabel={destinationId ? (ar ? 'اعرض المسار من هنا' : 'Preview route from here') : (ar ? 'اختر وجهتك' : 'Choose a destination')}
             onPress={() => router.replace(destinationId
               ? { pathname: '/details', params: { pointId: destinationId, startPointId: result.point.id } }
               : { pathname: '/destination', params: { startPointId: result.point.id } })} />
@@ -213,7 +214,7 @@ function ScannerSession() {
               : (ar ? 'تعذّر التحقق من الموقع' : 'Could not verify this location')}
           </Text>
           <Text style={[styles.intro, { color: theme.textMuted }]}>
-            {result.state === 'unknown' ? (ar ? 'استخدم ملصقًا مسجّلًا في بصيره لتحديد نقطة البداية.' : 'Scan a registered Baseera tag to set your starting point.')
+            {result.state === 'unknown' ? (ar ? 'امسح ملصقًا مسجّلًا في تطبيق بصيرة لتحديد نقطة البداية.' : 'Scan a registered Baseera tag to set your starting point.')
               : (ar ? 'تمت قراءة الرمز. تحقّق من الاتصال ثم أعد المسح.' : 'The code was read. Check your connection and scan again.')}
           </Text>
           <PrimaryButton theme={theme} title={ar ? 'إعادة المسح' : 'Scan again'} accessibilityLabel={ar ? 'إعادة المسح' : 'Scan again'} onPress={reset} />

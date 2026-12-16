@@ -74,7 +74,7 @@ export default function NavigationScreen() {
 
   const handleCancel = () => {
     HapticsService.trigger('continue');
-    VoiceService.speak(language === 'ar' ? 'تم إلغاء الرحلة الملاحية' : 'Navigation cancelled');
+    VoiceService.speak(language === 'ar' ? 'أُلغيت الرحلة.' : 'Navigation cancelled');
     stopNavigation();
     router.replace('/home');
   };
@@ -96,13 +96,13 @@ export default function NavigationScreen() {
       <View style={[styles.centerContainer, { backgroundColor: theme.background }]}>
         <Text style={[styles.errorText, { color: theme.text }]}>
           {arrived ? (language === 'ar' ? `وصلت إلى ${destinationPoint.name_ar}.` : `You have arrived at ${destinationPoint.name_en}.`)
-            : routeError || (language === 'ar' ? 'لا توجد رحلة نشطة حالياً.' : 'No active navigation session.')}
+            : routeError || (language === 'ar' ? 'لا توجد رحلة نشطة حاليًا.' : 'No active navigation session.')}
         </Text>
         <PrimaryButton
           theme={theme}
-          title={language === 'ar' ? 'الرجوع للرئيسية' : 'Go to home'}
+          title={language === 'ar' ? 'العودة إلى الرئيسية' : 'Return home'}
           onPress={() => { stopNavigation(); router.replace('/home'); }}
-          accessibilityLabel={language === 'ar' ? 'الرجوع إلى الرئيسية' : 'Go to home'}
+          accessibilityLabel={language === 'ar' ? 'العودة إلى الرئيسية' : 'Return home'}
         />
       </View>
     );
@@ -123,7 +123,7 @@ export default function NavigationScreen() {
           {language === 'ar' ? destinationPoint.name_ar : destinationPoint.name_en}
         </Text>
         <Text style={[styles.stepCounter, { color: theme.textMuted }]}>
-          {language === 'ar' ? `الخطوة ${progressText}` : `Step ${progressText}`}
+          {language === 'ar' ? `الخطوة ${currentStepIndex + 1} من ${routeSteps.length}` : `Step ${currentStepIndex + 1} of ${routeSteps.length}`}
         </Text>
       </View>
 
@@ -131,7 +131,7 @@ export default function NavigationScreen() {
         <Text style={[styles.instructionLabel, { color: currentStep.warning_level !== 'none' ? theme.danger : theme.accent }]}>
           {currentStep.warning_level !== 'none'
             ? (language === 'ar' ? 'تنبيه قبل الحركة' : 'Caution before moving')
-            : (language === 'ar' ? 'التعليمات التالية' : 'Next instruction')}
+            : (language === 'ar' ? 'تعليمات الخطوة الحالية' : 'Current instruction')}
         </Text>
         <Text style={[styles.instructionText, { color: theme.text }]} accessibilityRole="alert" accessibilityLiveRegion="assertive">
           {language === 'ar' ? currentStep.instruction_ar : currentStep.instruction_en}
@@ -166,16 +166,16 @@ export default function NavigationScreen() {
         title={language === 'ar' ? 'أعد التعليمات الصوتية' : 'Repeat voice instruction'}
         onPress={handleRepeat}
         variant="secondary"
-        accessibilityLabel={language === 'ar' ? 'إعادة قراءة التعليمات صوتياً' : 'Repeat audio instruction'}
+        accessibilityLabel={language === 'ar' ? 'إعادة قراءة التعليمات صوتيًا' : 'Repeat audio instruction'}
       />
 
       {isFloorTransition ? (
         <PrimaryButton
           theme={theme}
-          title={language === 'ar' ? 'وصلت للطابق الجديد' : 'Arrived at new floor'}
+          title={language === 'ar' ? 'وصلت إلى الطابق المطلوب' : 'Arrived at new floor'}
           onPress={nextStep}
           disabled={isCheckingRoute}
-          accessibilityLabel={language === 'ar' ? 'تأكيد الوصول للطابق الجديد' : 'Confirm arrival at new floor'}
+          accessibilityLabel={language === 'ar' ? 'تأكيد الوصول إلى الطابق المطلوب' : 'Confirm arrival at new floor'}
         />
       ) : (
         <View style={styles.stepButtons}>
@@ -203,18 +203,18 @@ export default function NavigationScreen() {
 
       <PrimaryButton
         theme={theme}
-        title={language === 'ar' ? 'طلب طوارئ SOS' : 'Emergency SOS'}
+        title={language === 'ar' ? 'طلب مساعدة طارئة' : 'Emergency SOS'}
         onPress={handleSOS}
         variant="danger"
-        accessibilityLabel={language === 'ar' ? 'طلب مساعدة طوارئ' : 'Request emergency help'}
+        accessibilityLabel={language === 'ar' ? 'طلب مساعدة طارئة' : 'Request emergency help'}
       />
 
       <PrimaryButton
         theme={theme}
-        title={language === 'ar' ? 'إيقاف الرحلة' : 'Stop navigation'}
+        title={language === 'ar' ? 'إلغاء الرحلة' : 'Stop navigation'}
         onPress={handleCancel}
         variant="ghost"
-        accessibilityLabel={language === 'ar' ? 'إيقاف وإلغاء الرحلة' : 'Stop and cancel navigation'}
+        accessibilityLabel={language === 'ar' ? 'إلغاء الرحلة' : 'Stop and cancel navigation'}
       />
     </ScreenShell>
   );

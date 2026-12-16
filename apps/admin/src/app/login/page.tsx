@@ -61,7 +61,7 @@ export default function LoginPage() {
             <Waves className="h-7 w-7" />
           </span>
           <div>
-            <p className="text-2xl font-black tracking-[-0.04em] text-white">بصيره</p>
+            <p className="text-2xl font-black tracking-[-0.04em] text-white">بصيرة</p>
             <p className="mt-1 text-xs font-bold tracking-wide text-[#8bd2cc]">منصة تشغيل الملاحة الداخلية</p>
           </div>
         </div>
@@ -92,7 +92,7 @@ export default function LoginPage() {
           </div>
         </div>
 
-        <p className="relative z-10 text-xs font-semibold text-slate-600">بصيره · نظام الملاحة والوصول الشامل</p>
+        <p className="relative z-10 text-xs font-semibold text-slate-600">بصيرة · نظام الملاحة والوصول الشامل</p>
       </section>
 
       <section className="relative flex items-center justify-center overflow-hidden bg-[#f3f6f6] px-5 py-10 sm:px-8">
@@ -105,7 +105,7 @@ export default function LoginPage() {
                 <Waves className="h-6 w-6" />
               </span>
               <div>
-                <p className="text-xl font-black tracking-tight text-slate-950">بصيره</p>
+                <p className="text-xl font-black tracking-tight text-slate-950">بصيرة</p>
                 <p className="text-xs font-bold text-[#23887f]">منصة التشغيل</p>
               </div>
             </div>
@@ -115,7 +115,7 @@ export default function LoginPage() {
             <p className="eyebrow-label">دخول فريق التشغيل</p>
             <h2 className="mt-3 text-3xl font-black tracking-[-0.04em] text-slate-950">مرحبًا بعودتك <HelpTip title="مرحبًا بعودتك" text="استخدم البريد وكلمة المرور للحساب الذي منحه المسؤول دورًا في لوحة الإدارة. يحدد هذا الدور الأقسام التي ستظهر لك." /></h2>
             <p className="mt-3 text-sm font-semibold leading-7 text-slate-500">
-              استخدم حساب الجامعة المخصص لإدارة بصيره.
+              استخدم حساب الجامعة المخصص لإدارة بصيرة.
             </p>
           </div>
 
@@ -184,7 +184,7 @@ export default function LoginPage() {
               {loading ? (
                 <>
                   <LoaderCircle className="h-5 w-5 animate-spin" />
-                  جاري التحقق
+                  جارٍ التحقق
                 </>
               ) : (
                 <>

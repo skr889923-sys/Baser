@@ -1,3 +1,4 @@
+import { routeSummaryAr } from '@baser/navigation';
 import * as Speech from 'expo-speech';
 import { Platform } from 'react-native';
 
@@ -94,8 +95,8 @@ class VoiceService {
 
   public announceRouteSummary(routeName: string, distance: number, time: number, isAr: boolean = true): void {
     const text = isAr 
-      ? `تم اختيار مسار: ${routeName}. المسافة الكلية ${distance} مترًا. الزمن المتوقع للوصول ${time} دقيقة.` 
-      : `Selected route: ${routeName}. Total distance is ${distance} meters. Estimated arrival time is ${time} minutes.`;
+      ? routeSummaryAr(routeName, distance, time)
+      : `Selected route: ${routeName}. Total distance is ${distance} ${distance === 1 ? 'meter' : 'meters'}. Estimated duration is ${time} ${time === 1 ? 'minute' : 'minutes'}.`;
     this.speak(text);
   }
 }

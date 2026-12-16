@@ -1,5 +1,6 @@
 'use client';
 
+import { guidanceAr, routeSummaryAr, searchText } from '@baser/navigation';
 import { HelpTip } from '@/components/AdminHelp';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { AlertCircle, CheckCircle2, Mic, PlayCircle, RefreshCw, Search, Square, UserPlus } from 'lucide-react';
@@ -37,25 +38,25 @@ const CORE_GROUPS: PhraseGroup[] = [
   {
     id: 'onboarding',
     title: 'البدء واللغة',
-    description: 'الترحيب، اختيار اللغة، والانتقال الأول للتطبيق.',
+    description: 'الترحيب بالمستخدم واختيار لغة الإرشاد وبدء الإعداد.',
     items: [
-      { key: 'onboarding.welcome', title: 'رسالة الترحيب الرئيسية', text: 'مرحبًا بك في تطبيق بصيره للملاحة الجامعية. اضغط في منتصف الشاشة لاختيار اللغة، أو اضغط أسفل الشاشة للبدء.', source: 'شاشة الترحيب', priority: 'critical' },
+      { key: 'onboarding.welcome', title: 'رسالة الترحيب الرئيسية', text: guidanceAr.welcome, source: 'شاشة الترحيب', priority: 'critical' },
       { key: 'onboarding.language_ar_enabled', title: 'تفعيل العربية', text: 'تم تفعيل اللغة العربية', source: 'اختيار اللغة', priority: 'standard' },
       { key: 'onboarding.language_en_enabled', title: 'تفعيل الإنجليزية', text: 'English language activated', source: 'اختيار اللغة', priority: 'optional' },
-      { key: 'onboarding.start_application', title: 'بدء الاستخدام', text: 'ابدأ الاستخدام', source: 'زر البدء', priority: 'standard' },
+      { key: 'onboarding.start_application', title: 'بدء الاستخدام', text: 'ابدأ الإعداد', source: 'زر البدء', priority: 'standard' },
     ],
   },
   {
     id: 'permissions',
     title: 'الصلاحيات',
-    description: 'شرح ونتائج صلاحيات الموقع والكاميرا.',
+    description: 'طلب إذن الوصول إلى الموقع والكاميرا وبيان نتيجة كل طلب.',
     items: [
-      { key: 'permissions.intro', title: 'مقدمة الصلاحيات', text: 'شاشة الصلاحيات. التطبيق يتطلب صلاحية الموقع لتحديد مسارك، وصلاحية الكاميرا لمسح الرموز. اضغط على الأزرار لمنح الصلاحية ثم اضغط زر المتابعة.', source: 'شاشة الصلاحيات', priority: 'critical' },
+      { key: 'permissions.intro', title: 'مقدمة الصلاحيات', text: guidanceAr.permissions, source: 'شاشة الصلاحيات', priority: 'critical' },
       { key: 'permissions.location_granted', title: 'منح صلاحية الموقع', text: 'تم منح صلاحية الموقع بنجاح', source: 'صلاحية الموقع', priority: 'critical' },
       { key: 'permissions.location_denied', title: 'رفض صلاحية الموقع', text: 'تم رفض صلاحية الموقع', source: 'صلاحية الموقع', priority: 'critical' },
       { key: 'permissions.camera_granted', title: 'منح صلاحية الكاميرا', text: 'تم منح صلاحية الكاميرا بنجاح', source: 'صلاحية الكاميرا', priority: 'critical' },
       { key: 'permissions.camera_denied', title: 'رفض صلاحية الكاميرا', text: 'تم رفض صلاحية الكاميرا', source: 'صلاحية الكاميرا', priority: 'critical' },
-      { key: 'permissions.continue', title: 'المتابعة للرئيسية', text: 'متابعة إلى القائمة الرئيسية', source: 'زر المتابعة', priority: 'standard' },
+      { key: 'permissions.continue', title: 'المتابعة إلى الرئيسية', text: 'متابعة إلى القائمة الرئيسية', source: 'زر المتابعة', priority: 'standard' },
     ],
   },
   {
@@ -63,13 +64,13 @@ const CORE_GROUPS: PhraseGroup[] = [
     title: 'القائمة الرئيسية',
     description: 'الرسائل التي يسمعها المستخدم عند فتح القائمة أو الانتقال بين الوظائف.',
     items: [
-      { key: 'home.intro', title: 'تعريف القائمة الرئيسية', text: 'القائمة الرئيسية. الشاشة تحتوي على ستة أزرار كبيرة: اختر وجهتك، امسح الرمز، أين أنا، طوارئ، بلاغ عن عائق، والإعدادات.', source: 'الرئيسية', priority: 'critical' },
-      { key: 'home.open_destination', title: 'فتح اختيار الوجهة', text: 'فتح اختيار الوجهة', source: 'الرئيسية', priority: 'standard' },
-      { key: 'home.open_qr', title: 'فتح مسح الرمز', text: 'فتح مسح الرمز', source: 'الرئيسية', priority: 'standard' },
-      { key: 'home.open_where_am_i', title: 'فتح أين أنا', text: 'فتح شاشة تحديد موقعك', source: 'الرئيسية', priority: 'standard' },
-      { key: 'home.open_emergency', title: 'فتح الطوارئ', text: 'فتح شاشة الطوارئ', source: 'الرئيسية', priority: 'critical' },
-      { key: 'home.open_report', title: 'فتح البلاغات', text: 'فتح إبلاغ عن عائق', source: 'الرئيسية', priority: 'standard' },
-      { key: 'home.open_settings', title: 'فتح الإعدادات', text: 'فتح الإعدادات', source: 'الرئيسية', priority: 'standard' },
+      { key: 'home.intro', title: 'تعريف القائمة الرئيسية', text: guidanceAr.home, source: 'الرئيسية', priority: 'critical' },
+      { key: 'home.open_destination', title: 'اختيار الوجهة', text: 'اختر وجهتك', source: 'الرئيسية', priority: 'standard' },
+      { key: 'home.open_qr', title: 'مسح رمز الموقع', text: 'امسح رمز الموقع', source: 'الرئيسية', priority: 'standard' },
+      { key: 'home.open_where_am_i', title: 'فتح شاشة «أين أنا؟»', text: 'أين أنا؟', source: 'الرئيسية', priority: 'standard' },
+      { key: 'home.open_emergency', title: 'فتح الطوارئ', text: 'طلب مساعدة طارئة', source: 'الرئيسية', priority: 'critical' },
+      { key: 'home.open_report', title: 'فتح البلاغات', text: 'الإبلاغ عن عائق', source: 'الرئيسية', priority: 'standard' },
+      { key: 'home.open_settings', title: 'فتح الإعدادات', text: 'إعدادات الإرشاد', source: 'الرئيسية', priority: 'standard' },
     ],
   },
   {
@@ -77,30 +78,30 @@ const CORE_GROUPS: PhraseGroup[] = [
     title: 'اختيار الوجهة وتفاصيل المسار',
     description: 'البحث، النتائج، ملخص الوجهة، وتفضيلات المسار.',
     items: [
-      { key: 'destination.intro', title: 'مقدمة اختيار الوجهة', text: 'شاشة اختيار الوجهة. اكتب اسم وجهتك في مربع البحث، أو تصفح القوائم أدناه.', source: 'اختيار الوجهة', priority: 'critical' },
-      { key: 'destination.results_found', title: 'عدد نتائج البحث', text: 'وجدنا عددًا من الوجهات المطابقة.', source: 'البحث', priority: 'standard' },
-      { key: 'destination.no_results', title: 'لا توجد نتائج', text: 'لا توجد نتائج مطابقة لبحثك.', source: 'البحث', priority: 'standard' },
-      { key: 'destination.need_start_point', title: 'نقطة بداية ناقصة', text: 'نحتاج نقطة بداية مختلفة عن الوجهة لحساب المسار.', source: 'تفاصيل الوجهة', priority: 'critical' },
-      { key: 'destination.no_route', title: 'لا يوجد مسار', text: 'نعتذر، لم نجد مسارًا مسجلاً لهذه الوجهة حاليًا.', source: 'تفاصيل الوجهة', priority: 'critical' },
-      { key: 'destination.summary_template', title: 'قالب ملخص الوجهة', text: 'تفاصيل الوجهة: اسم الوجهة. المسافة بالأمتار. الزمن المتوقع بالدقائق. اضغط أسفل الشاشة لبدء الرحلة.', source: 'تفاصيل الوجهة', priority: 'critical' },
-      { key: 'destination.start_navigation', title: 'بدء الإرشاد', text: 'ابدأ الإرشاد الملاحي الصوتي الآن', source: 'تفاصيل الوجهة', priority: 'critical' },
-      { key: 'destination.preference_accessible', title: 'تفضيل المسار الآمن', text: 'تم تفضيل المسار المهيأ والآمن', source: 'تفضيلات المسار', priority: 'standard' },
-      { key: 'destination.preference_fastest', title: 'تفضيل أسرع مسار', text: 'تم تفضيل أسرع مسار', source: 'تفضيلات المسار', priority: 'standard' },
+      { key: 'destination.intro', title: 'مقدمة اختيار الوجهة', text: guidanceAr.destination, source: 'اختيار الوجهة', priority: 'critical' },
+      { key: 'destination.results_found', title: 'العثور على نتائج', text: 'عثرنا على نتائج مطابقة لبحثك.', source: 'البحث', priority: 'standard' },
+      { key: 'destination.no_results', title: 'لا توجد نتائج', text: guidanceAr.noResults, source: 'البحث', priority: 'standard' },
+      { key: 'destination.need_start_point', title: 'تأكيد نقطة البداية', text: guidanceAr.needStart, source: 'تفاصيل الوجهة', priority: 'critical' },
+      { key: 'destination.no_route', title: 'لا يوجد مسار', text: guidanceAr.noRoute, source: 'تفاصيل الوجهة', priority: 'critical' },
+      { key: 'destination.summary_template', title: 'مراجعة تفاصيل المسار', text: 'راجع المسافة والمدة المتوقعة، ثم اضغط على «ابدأ الإرشاد الصوتي».', source: 'تفاصيل الوجهة', priority: 'critical' },
+      { key: 'destination.start_navigation', title: 'بدء الإرشاد', text: 'ابدأ الإرشاد الصوتي', source: 'تفاصيل الوجهة', priority: 'critical' },
+      { key: 'destination.preference_accessible', title: 'تفضيل المسار المهيّأ', text: guidanceAr.accessible, source: 'تفضيلات المسار', priority: 'standard' },
+      { key: 'destination.preference_fastest', title: 'تفضيل أقصر مسار', text: guidanceAr.shortest, source: 'تفضيلات المسار', priority: 'standard' },
     ],
   },
   {
     id: 'qr',
-    title: 'مسح QR والتموضع الداخلي',
-    description: 'رسائل الكاميرا، نجاح أو فشل المسح، ونقطة البداية من الملصق.',
+    title: 'مسح رمز الموقع داخل المبنى',
+    description: 'تشغيل الكاميرا وقراءة الرمز وتحديد نقطة البداية من الملصق.',
     items: [
-      { key: 'qr.intro', title: 'مقدمة مسح QR', text: 'شاشة مسح الرموز. وجه الكاميرا نحو ملصق بصيره لتحديد موقعك داخل المبنى.', source: 'مسح QR', priority: 'critical' },
-      { key: 'qr.camera_permission_required', title: 'صلاحية الكاميرا مطلوبة', text: 'صلاحية الكاميرا مطلوبة لعملية المسح', source: 'مسح QR', priority: 'critical' },
-      { key: 'qr.unknown_code', title: 'رمز غير معروف', text: 'هذا الرمز غير معروف', source: 'مسح QR', priority: 'critical' },
-      { key: 'qr.scan_error', title: 'خطأ في المسح', text: 'حدث خطأ أثناء المسح.', source: 'مسح QR', priority: 'critical' },
-      { key: 'qr.success_template', title: 'نجاح التعرف على الموقع', text: 'تم التعرف على الموقع بنجاح. أنت الآن عند اسم النقطة. سيتم قراءة تعليمات النقطة.', source: 'نتيجة QR', priority: 'critical' },
+      { key: 'qr.intro', title: 'مقدمة مسح QR', text: guidanceAr.scan, source: 'مسح QR', priority: 'critical' },
+      { key: 'qr.camera_permission_required', title: 'صلاحية الكاميرا مطلوبة', text: 'اسمح للتطبيق باستخدام الكاميرا لمسح رمز الموقع.', source: 'مسح QR', priority: 'critical' },
+      { key: 'qr.unknown_code', title: 'رمز غير معروف', text: guidanceAr.unknownCode, source: 'مسح QR', priority: 'critical' },
+      { key: 'qr.scan_error', title: 'خطأ في المسح', text: guidanceAr.scanError, source: 'مسح QR', priority: 'critical' },
+      { key: 'qr.success_template', title: 'نجاح التعرف على الموقع', text: 'تم تحديد موقعك.', source: 'نتيجة QR', priority: 'critical' },
       { key: 'qr.ready_again', title: 'جاهز للمسح مجددًا', text: 'جاهز للمسح مجددًا.', source: 'إعادة المسح', priority: 'standard' },
-      { key: 'qr.route_from_here', title: 'ابدأ من هذه النقطة', text: 'ابدأ توجيهًا ملاحيًا من هذه النقطة', source: 'نتيجة QR', priority: 'critical' },
-      { key: 'qr.choose_destination', title: 'اختيار وجهة جديدة', text: 'اختر وجهة جديدة', source: 'نتيجة QR', priority: 'standard' },
+      { key: 'qr.route_from_here', title: 'ابدأ من هذه النقطة', text: 'اعرض المسار من هنا', source: 'نتيجة QR', priority: 'critical' },
+      { key: 'qr.choose_destination', title: 'اختيار وجهة جديدة', text: 'اختر وجهتك', source: 'نتيجة QR', priority: 'standard' },
     ],
   },
   {
@@ -108,46 +109,46 @@ const CORE_GROUPS: PhraseGroup[] = [
     title: 'الإرشاد الملاحي النشط',
     description: 'بدء الرحلة، تكرار التوجيه، الانحراف، الطوابق، الوصول، والإلغاء.',
     items: [
-      { key: 'navigation.start_template', title: 'بدء الرحلة', text: 'بدء التوجيه إلى اسم الوجهة. المسافة الإجمالية بالأمتار.', source: 'الملاحة', priority: 'critical' },
+      { key: 'navigation.start_template', title: 'بدء الرحلة', text: 'بدأ الإرشاد الصوتي. استمع إلى تعليمات الخطوة الأولى.', source: 'الملاحة', priority: 'critical' },
       { key: 'navigation.no_active_session', title: 'لا توجد رحلة نشطة', text: 'لا توجد رحلة نشطة حاليًا.', source: 'الملاحة', priority: 'standard' },
-      { key: 'navigation.repeat_audio', title: 'إعادة المقطع الصوتي', text: 'أعد المقطع الصوتي', source: 'الملاحة', priority: 'standard' },
+      { key: 'navigation.repeat_audio', title: 'إعادة المقطع الصوتي', text: 'أعد التعليمات الصوتية', source: 'الملاحة', priority: 'standard' },
       { key: 'navigation.no_previous_instruction', title: 'لا توجد تعليمات سابقة', text: 'لا توجد تعليمات سابقة لتكرارها', source: 'الصوت', priority: 'standard' },
-      { key: 'navigation.deviation_warning', title: 'تحذير الانحراف', text: 'تنبيه: يبدو أنك انحرفت عن المسار المحدد. يرجى التوقف قليلاً وسنعيد توجيهك.', source: 'الملاحة', priority: 'critical' },
-      { key: 'navigation.arrival', title: 'الوصول للوجهة', text: 'لقد وصلت إلى وجهتك بأمان. شكرًا لاستخدامك تطبيق بصيره.', source: 'الملاحة', priority: 'critical' },
-      { key: 'navigation.cancelled', title: 'إلغاء الرحلة', text: 'تم إلغاء الرحلة الملاحية', source: 'الملاحة', priority: 'critical' },
-      { key: 'navigation.floor_confirmed', title: 'تأكيد الطابق الجديد', text: 'تم تأكيد وصولك للطابق الجديد. لنكمل المسار.', source: 'المصعد والسلالم', priority: 'critical' },
-      { key: 'navigation.elevator_notice', title: 'تنبيه المصعد', text: 'انتبه، أبواب المصعد تفتح. يرجى ركوب المصعد، وعند خروجك في الطابق المطلوب اضغط على زر تأكيد الوصول في الشاشة.', source: 'المصعد', priority: 'critical' },
-      { key: 'navigation.stairs_notice', title: 'تنبيه السلالم', text: 'يرجى الحذر أثناء استخدام السلالم. واضغط على زر تأكيد الوصول عند بلوغ الطابق الجديد.', source: 'السلالم', priority: 'critical' },
+      { key: 'navigation.deviation_warning', title: 'تحذير الانحراف', text: guidanceAr.deviation, source: 'الملاحة', priority: 'critical' },
+      { key: 'navigation.arrival', title: 'الوصول إلى الوجهة', text: guidanceAr.arrival, source: 'الملاحة', priority: 'critical' },
+      { key: 'navigation.cancelled', title: 'إلغاء الرحلة', text: 'أُلغيت الرحلة.', source: 'الملاحة', priority: 'critical' },
+      { key: 'navigation.floor_confirmed', title: 'تأكيد الطابق الجديد', text: 'أكّدت وصولك إلى الطابق المطلوب. تابع الإرشادات.', source: 'المصعد والسلالم', priority: 'critical' },
+      { key: 'navigation.elevator_notice', title: 'تنبيه المصعد', text: guidanceAr.elevator, source: 'المصعد', priority: 'critical' },
+      { key: 'navigation.stairs_notice', title: 'تنبيه السلالم', text: guidanceAr.stairs, source: 'السلالم', priority: 'critical' },
       { key: 'navigation.previous_step', title: 'الخطوة السابقة', text: 'الخطوة السابقة', source: 'الملاحة', priority: 'optional' },
-      { key: 'navigation.next_step', title: 'الخطوة التالية', text: 'التالي', source: 'الملاحة', priority: 'optional' },
+      { key: 'navigation.next_step', title: 'الخطوة التالية', text: 'الخطوة التالية', source: 'الملاحة', priority: 'optional' },
     ],
   },
   {
     id: 'where_am_i',
     title: 'أين أنا؟',
-    description: 'تحديد أقرب نقطة، تكرار الموقع، والفشل في الوصول للموقع.',
+    description: 'تحديد أقرب نقطة وإعادة قراءة تفاصيلها ومعالجة تعذّر تحديد الموقع.',
     items: [
-      { key: 'where.location_permission_required', title: 'الموقع مطلوب', text: 'عذرًا، نحتاج صلاحية الموقع لتحديد مكانك.', source: 'أين أنا', priority: 'critical' },
-      { key: 'where.database_failed', title: 'تعذر الاتصال بالبيانات', text: 'تعذر الاتصال بقاعدة البيانات لتحديد الموقع.', source: 'أين أنا', priority: 'critical' },
-      { key: 'where.gps_failed', title: 'تعذر GPS', text: 'تعذر جلب موقعك الحالي من نظام تحديد الموقع.', source: 'أين أنا', priority: 'critical' },
-      { key: 'where.location_template', title: 'قالب الموقع الحالي', text: 'أنت الآن بالقرب من اسم النقطة. تفاصيل الموقع. على بعد عدد أمتار تقريبًا.', source: 'أين أنا', priority: 'critical' },
-      { key: 'where.repeat_location', title: 'كرر الموقع', text: 'كرر الموقع: أنت عند اسم النقطة', source: 'أين أنا', priority: 'standard' },
-      { key: 'where.plan_route_from_here', title: 'تخطيط مسار من هنا', text: 'خطط مسار من هنا', source: 'أين أنا', priority: 'standard' },
-      { key: 'where.need_help', title: 'رابط الطوارئ السريع', text: 'تحتاج لمساعدة؟ اطلب الطوارئ', source: 'أين أنا', priority: 'critical' },
+      { key: 'where.location_permission_required', title: 'إذن الموقع مطلوب', text: guidanceAr.locationPermission, source: 'أين أنا', priority: 'critical' },
+      { key: 'where.database_failed', title: 'تعذّر الاتصال بقاعدة البيانات', text: 'تعذّر الاتصال بقاعدة البيانات لتحديد أقرب نقطة.', source: 'أين أنا', priority: 'critical' },
+      { key: 'where.gps_failed', title: 'تعذّر تحديد الموقع', text: guidanceAr.locationError, source: 'أين أنا', priority: 'critical' },
+      { key: 'where.location_template', title: 'مقدمة تسبق اسم أقرب نقطة', text: 'أقرب نقطة مسجّلة هي', source: 'أين أنا', priority: 'critical' },
+      { key: 'where.repeat_location', title: 'إعادة قراءة الموقع', text: 'أعِد قراءة تفاصيل الموقع', source: 'أين أنا', priority: 'standard' },
+      { key: 'where.plan_route_from_here', title: 'تأكيد نقطة البداية', text: 'أكّد نقطة البداية بالرمز', source: 'أين أنا', priority: 'standard' },
+      { key: 'where.need_help', title: 'رابط الطوارئ السريع', text: 'طلب مساعدة طارئة', source: 'أين أنا', priority: 'critical' },
     ],
   },
   {
     id: 'emergency',
     title: 'الطوارئ SOS',
-    description: 'طلب النجدة، تأكيد الإرسال، المنارة، والإلغاء.',
+    description: 'طلب المساعدة ومتابعة حالة الطلب والتنبيه بالاهتزاز وإلغاء الطلب.',
     items: [
-      { key: 'emergency.intro', title: 'مقدمة الطوارئ', text: 'شاشة طوارئ الأمن الجامعي. هل تحتاج لمساعدة عاجلة؟ اضغط مرتين على الزر الأحمر في منتصف الشاشة لتأكيد إرسال موقعك ورسالتك.', source: 'الطوارئ', priority: 'critical' },
-      { key: 'emergency.confirm_button', title: 'تأكيد طلب المساعدة', text: 'اضغط لتأكيد طلب المساعدة', source: 'الطوارئ', priority: 'critical' },
-      { key: 'emergency.sent', title: 'تم إرسال البلاغ', text: 'تم إرسال بلاغ الطوارئ للأمن الجامعي. سيتم التواصل معك أو إرسال دورية فورًا. يرجى البقاء في مكانك.', source: 'الطوارئ', priority: 'critical' },
-      { key: 'emergency.beacon_active', title: 'منارة الطوارئ نشطة', text: 'منارة الطوارئ نشطة.', source: 'منارة SOS', priority: 'critical' },
-      { key: 'emergency.beacon_description', title: 'شرح المنارة', text: 'تم إرسال إحداثياتك بنجاح. سنقوم بإصدار اهتزازات متكررة لمساعدة المستجيبين على الوصول إليك.', source: 'منارة SOS', priority: 'critical' },
-      { key: 'emergency.cancelled', title: 'إلغاء طلب الطوارئ', text: 'تم إلغاء طلب الطوارئ. الرجوع للرئيسية.', source: 'الطوارئ', priority: 'critical' },
-      { key: 'emergency.stop_beacon', title: 'إيقاف المنارة', text: 'إيقاف المنارة وإلغاء الطلب', source: 'منارة SOS', priority: 'critical' },
+      { key: 'emergency.intro', title: 'مقدمة الطوارئ', text: 'هل تحتاج إلى مساعدة عاجلة؟ صِف مكانك إن أمكن، ثم اضغط على «تأكيد طلب المساعدة».', source: 'الطوارئ', priority: 'critical' },
+      { key: 'emergency.confirm_button', title: 'تأكيد طلب المساعدة', text: 'تأكيد طلب المساعدة', source: 'الطوارئ', priority: 'critical' },
+      { key: 'emergency.sent', title: 'حفظ طلب المساعدة', text: guidanceAr.emergencySaved, source: 'الطوارئ', priority: 'critical' },
+      { key: 'emergency.beacon_active', title: 'تفعيل الاهتزاز', text: 'التنبيه بالاهتزاز مفعّل.', source: 'تنبيه الطوارئ', priority: 'critical' },
+      { key: 'emergency.beacon_description', title: 'كيفية عمل الاهتزاز', text: 'يتكرّر الاهتزاز ما دام الطلب مفتوحًا وأنت على هذه الشاشة. عند العودة إلى الرئيسية، يتوقف الاهتزاز ويبقى الطلب مفتوحًا.', source: 'تنبيه الطوارئ', priority: 'critical' },
+      { key: 'emergency.cancelled', title: 'إلغاء طلب الطوارئ', text: guidanceAr.emergencyCancelled, source: 'الطوارئ', priority: 'critical' },
+      { key: 'emergency.stop_beacon', title: 'إيقاف الاهتزاز وإلغاء الطلب', text: 'ألغِ طلب المساعدة وأوقف الاهتزاز.', source: 'تنبيه الطوارئ', priority: 'critical' },
     ],
   },
   {
@@ -155,14 +156,14 @@ const CORE_GROUPS: PhraseGroup[] = [
     title: 'بلاغات العوائق',
     description: 'تحديد نوع البلاغ، وصفه، وإرساله للإدارة.',
     items: [
-      { key: 'report.intro', title: 'مقدمة البلاغ', text: 'شاشة الإبلاغ عن عائق. تصفح خيارات الإبلاغ الأربعة الكبيرة على الشاشة لتحديد نوع المشكلة، أو اكتب تفاصيل في حقل النص بالأسفل.', source: 'البلاغات', priority: 'standard' },
+      { key: 'report.intro', title: 'مقدمة البلاغ', text: guidanceAr.report, source: 'البلاغات', priority: 'standard' },
       { key: 'report.selected_template', title: 'تم اختيار نوع البلاغ', text: 'تم اختيار نوع البلاغ.', source: 'البلاغات', priority: 'standard' },
       { key: 'report.obstacle', title: 'عائق في الممر', text: 'عائق في الممر', source: 'نوع البلاغ', priority: 'standard' },
       { key: 'report.closed_door', title: 'باب مغلق', text: 'باب مغلق', source: 'نوع البلاغ', priority: 'standard' },
-      { key: 'report.broken_elevator', title: 'مصعد معطل', text: 'مصعد معطل', source: 'نوع البلاغ', priority: 'critical' },
+      { key: 'report.broken_elevator', title: 'مصعد متعطّل', text: 'مصعد متعطّل', source: 'نوع البلاغ', priority: 'critical' },
       { key: 'report.maintenance_work', title: 'أعمال صيانة', text: 'أعمال صيانة', source: 'نوع البلاغ', priority: 'standard' },
-      { key: 'report.submit_success', title: 'نجاح إرسال البلاغ', text: 'تم إرسال بلاغك للأمان بنجاح. نشكرك على مساعدتنا في الحفاظ على سلامة الجميع.', source: 'البلاغات', priority: 'critical' },
-      { key: 'report.default_description', title: 'بلاغ بدون تفاصيل', text: 'بلاغ مرسل من الجوال بدون تفاصيل إضافية', source: 'البلاغات', priority: 'optional' },
+      { key: 'report.submit_success', title: 'نجاح إرسال البلاغ', text: guidanceAr.reportSaved, source: 'البلاغات', priority: 'critical' },
+      { key: 'report.default_description', title: 'بلاغ دون تفاصيل', text: 'بلاغ دون تفاصيل إضافية', source: 'البلاغات', priority: 'optional' },
     ],
   },
   {
@@ -170,14 +171,14 @@ const CORE_GROUPS: PhraseGroup[] = [
     title: 'الإعدادات والتفضيلات',
     description: 'اللغة، التباين، اختبار الصوت والاهتزاز، وتفضيلات المسار.',
     items: [
-      { key: 'settings.intro', title: 'مقدمة الإعدادات', text: 'شاشة الإعدادات. يمكنك تعديل خيارات اللغة والتباين وتفضيلات الملاحة، أو تفعيل اختبار الصوت والاهتزاز بالأسفل.', source: 'الإعدادات', priority: 'standard' },
-      { key: 'settings.switched_ar', title: 'التحويل للعربية', text: 'تم تحويل التطبيق للغة العربية', source: 'الإعدادات', priority: 'standard' },
-      { key: 'settings.switched_en', title: 'التحويل للإنجليزية', text: 'Application switched to English', source: 'الإعدادات', priority: 'optional' },
+      { key: 'settings.intro', title: 'مقدمة الإعدادات', text: guidanceAr.settings, source: 'الإعدادات', priority: 'standard' },
+      { key: 'settings.switched_ar', title: 'التبديل إلى العربية', text: guidanceAr.switchedArabic, source: 'الإعدادات', priority: 'standard' },
+      { key: 'settings.switched_en', title: 'التبديل إلى الإنجليزية', text: 'Application switched to English', source: 'الإعدادات', priority: 'optional' },
       { key: 'settings.high_contrast_enabled', title: 'تفعيل التباين', text: 'تم تفعيل وضع التباين العالي', source: 'الإعدادات', priority: 'standard' },
       { key: 'settings.high_contrast_disabled', title: 'تعطيل التباين', text: 'تم تعطيل وضع التباين العالي', source: 'الإعدادات', priority: 'standard' },
-      { key: 'settings.test_success', title: 'نجاح اختبار الصوت والاهتزاز', text: 'تم اختبار الصوت ونظام الاهتزاز بنجاح، التطبيق جاهز للعمل.', source: 'الإعدادات', priority: 'standard' },
-      { key: 'settings.route_accessible', title: 'تفضيل مهيأ وآمن', text: 'تم تفضيل المسار مهيأ وآمن', source: 'الإعدادات', priority: 'standard' },
-      { key: 'settings.route_fastest', title: 'تفضيل الأسرع', text: 'تم تفضيل المسار الأسرع', source: 'الإعدادات', priority: 'standard' },
+      { key: 'settings.test_success', title: 'اختبار الصوت والاهتزاز', text: guidanceAr.test, source: 'الإعدادات', priority: 'standard' },
+      { key: 'settings.route_accessible', title: 'تفضيل المسار المهيّأ', text: guidanceAr.accessible, source: 'الإعدادات', priority: 'standard' },
+      { key: 'settings.route_fastest', title: 'تفضيل أقصر مسار', text: guidanceAr.shortest, source: 'الإعدادات', priority: 'standard' },
     ],
   },
   {
@@ -187,8 +188,8 @@ const CORE_GROUPS: PhraseGroup[] = [
     items: [
       { key: 'system.voice_enabled', title: 'تفعيل الصوت', text: 'تم تفعيل الصوت', source: 'نظام الصوت', priority: 'standard' },
       { key: 'system.voice_muted', title: 'كتم الصوت', text: 'تم كتم الصوت', source: 'نظام الصوت', priority: 'standard' },
-      { key: 'system.meters', title: 'وحدة متر', text: 'مترًا', source: 'وحدات القياس', priority: 'optional' },
-      { key: 'system.minutes', title: 'وحدة دقيقة', text: 'دقيقة', source: 'وحدات القياس', priority: 'optional' },
+      { key: 'system.meters', title: 'وحدة المسافة', text: 'مترًا', source: 'وحدات القياس', priority: 'optional' },
+      { key: 'system.minutes', title: 'وحدة الزمن', text: 'دقيقة', source: 'وحدات القياس', priority: 'optional' },
       { key: 'system.near_prefix', title: 'مقدمة القرب من نقطة', text: 'أنت الآن بالقرب من', source: 'نظام الموقع', priority: 'standard' },
     ],
   },
@@ -246,7 +247,7 @@ export default function VoicesPage() {
         supabase.from('routes').select('*').order('name_ar', { ascending: true }),
         supabase.from('route_steps').select('*').order('step_order', { ascending: true }),
       ]);
-      if (results.some(result => result.error)) throw new Error('تعذر تحميل كتالوج الأصوات كاملًا. أعد تحديث القائمة.');
+      if (results.some(result => result.error)) throw new Error('تعذر تحميل قائمة الأصوات كاملًا. أعد تحديث القائمة.');
       const [{ data: chars }, { data: bldgs }, { data: pts }, { data: rts }, { data: routeSteps }] = results;
       const loadedCharacters = (chars || []) as VoiceCharacter[];
       setCharacters(loadedCharacters);
@@ -258,7 +259,7 @@ export default function VoicesPage() {
       setActiveCharId(current => current && loadedCharacters.some(character => character.id === current)
         ? current : loadedCharacters[0]?.id || null);
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : 'تعذر الاتصال لتحميل الكتالوج.');
+      setError(cause instanceof Error ? cause.message : 'تعذر الاتصال لتحميل قائمة الأصوات.');
     } finally { setLoading(false); }
   };
 
@@ -333,7 +334,7 @@ export default function VoicesPage() {
       {
         id: 'points',
         title: 'النقاط الملاحية',
-        description: 'أسماء النقاط، وصفها، والتعليمات التي تقرأ عند الوقوف عندها أو مسح QR.',
+        description: 'أسماء النقاط وأوصافها والتعليمات التي يسمعها المستخدم عند مسح رمز الموقع.',
         items: points.flatMap(point => [
           {
             key: `point.${point.id}.name`,
@@ -375,7 +376,7 @@ export default function VoicesPage() {
           {
             key: `route.${route.id}.summary`,
             title: `ملخص المسار: ${name}`,
-            text: `تم اختيار مسار: ${name}. المسافة الكلية ${route.distance_meters} مترًا. الزمن المتوقع للوصول ${route.estimated_minutes} دقيقة.`,
+            text: routeSummaryAr(name, route.distance_meters, route.estimated_minutes),
             source: 'المسارات',
             priority: 'standard' as const,
           },
@@ -385,12 +386,12 @@ export default function VoicesPage() {
       {
         id: 'route_steps',
         title: 'خطوات المسارات',
-        description: 'كل تعليمات الحركة خطوة بخطوة، وهي أهم تسجيلات الملاحة الفعلية.',
+        description: 'التعليمات الصوتية لكل خطوة في المسار.',
         items: steps.map(step => {
           const route = routeById[step.route_id];
           return {
             key: `route_step.${step.id}.instruction`,
-            title: `خطوة ${step.step_order}${route ? ` - ${route.name_ar}` : ''}`,
+            title: `الخطوة ${step.step_order}${route ? ` — ${route.name_ar || route.name_en || 'مسار دون اسم'}` : ''}`,
             text: step.instruction_ar,
             source: 'خطوات المسار',
             priority: 'critical' as const,
@@ -410,15 +411,13 @@ export default function VoicesPage() {
   const missingCriticalCount = allItems.filter(item => item.priority === 'critical' && !recordingsByKey[item.key]).length;
   const completionPercent = totalCount > 0 ? Math.round((recordedCount / totalCount) * 100) : 0;
 
+  const normalizedSearch = searchText(searchTerm);
   const visibleGroups = groups
     .map(group => {
       const filteredItems = group.items.filter(item => {
         const hasRecording = Boolean(recordingsByKey[item.key]);
-        const normalizedSearch = searchTerm.trim().toLowerCase();
         const matchesSearch = !normalizedSearch ||
-          item.title.toLowerCase().includes(normalizedSearch) ||
-          item.text.toLowerCase().includes(normalizedSearch) ||
-          item.source.toLowerCase().includes(normalizedSearch);
+          [item.title, item.text, item.source].some(value => searchText(value).includes(normalizedSearch));
 
         const matchesFilter =
           recordingFilter === 'all' ||
@@ -507,7 +506,7 @@ export default function VoicesPage() {
       recordingLock.current = false;
       if (mounted.current) {
         setStarting(false); setIsRecording(null);
-        setError('تعذر الوصول للميكروفون. تحقق من الإذن واستخدم متصفحًا يدعم التسجيل.');
+        setError('تعذّر الوصول إلى الميكروفون. تحقّق من الإذن واستخدم متصفحًا يدعم التسجيل.');
       }
     }
   };
@@ -548,7 +547,7 @@ export default function VoicesPage() {
         <div className="flex flex-col xl:flex-row xl:items-start gap-4">
           <div className="flex-1 min-w-0">
             <div className="flex flex-wrap items-center gap-2 mb-2">
-              <h4 className="font-bold text-slate-900">{item.title}</h4>
+              <h4 className="break-words font-bold text-slate-900">{item.title}</h4>
               <HelpTip title="تسجيل العبارة" text="اسمح باستخدام الميكروفون، ثم اقرأ النص الظاهر. اضغط «إيقاف التسجيل» لرفع المقطع. بعد الحفظ تستطيع الاستماع إليه أو إعادة تسجيله للشخصية نفسها." />
               <span className={`text-[11px] px-2 py-0.5 rounded-full font-bold border ${
                 item.priority === 'critical' ? 'bg-red-50 text-red-700 border-red-100' :
@@ -563,19 +562,19 @@ export default function VoicesPage() {
               {recording ? (
                 <span className="text-[11px] px-2 py-0.5 rounded-full font-bold bg-emerald-50 text-emerald-700 border border-emerald-100 flex items-center gap-1">
                   <CheckCircle2 className="w-3 h-3" />
-                  مسجل
+                  مسجّل
                 </span>
               ) : (
                 <span className="text-[11px] px-2 py-0.5 rounded-full font-bold bg-amber-50 text-amber-700 border border-amber-100 flex items-center gap-1">
                   <AlertCircle className="w-3 h-3" />
-                  ناقص
+                  غير مسجّل
                 </span>
               )}
             </div>
-            <p className="text-sm text-slate-600 leading-7 bg-slate-50 border border-slate-100 rounded-lg p-3">
+            <p dir="auto" className="break-words whitespace-pre-wrap text-sm text-slate-600 leading-7 bg-slate-50 border border-slate-100 rounded-lg p-3">
               {item.text}
             </p>
-            <p className="text-[11px] text-slate-400 mt-2 font-mono text-left" dir="ltr">{item.key}</p>
+            <p className="break-all text-[11px] text-slate-500 mt-2 font-mono text-left" dir="ltr">{item.key}</p>
           </div>
 
           <div className="w-full xl:w-72 flex flex-col gap-3 shrink-0">
@@ -610,7 +609,7 @@ export default function VoicesPage() {
                 }`}
               >
                 {recording ? <RefreshCw className="w-4 h-4" /> : <Mic className="w-4 h-4" />}
-                {recording ? 'إعادة تسجيل' : 'تسجيل'}
+                {recording ? 'إعادة التسجيل' : 'تسجيل'}
               </button>
             )}
           </div>
@@ -624,7 +623,7 @@ export default function VoicesPage() {
       <div className="flex flex-col lg:flex-row lg:items-end lg:justify-between gap-4">
         <div>
           <h1 className="text-3xl font-bold text-slate-900">إدارة التعليق الصوتي</h1>
-          <p className="text-slate-500 mt-2">كتالوج شامل لتسجيل الصوت البشري لكل رسائل التطبيق، مع أسماء المباني والنقاط والمسارات وخطوات الملاحة.</p>
+          <p className="text-slate-500 mt-2">سجّل رسائل التطبيق وأسماء المواقع وتعليمات المسارات. قد يختلف النص الحالي عمّا تسمعه في تسجيل سابق.</p>
         </div>
         <button
           onClick={() => { void fetchData(); if (activeCharId) void fetchRecordings(activeCharId); }}
@@ -655,16 +654,16 @@ export default function VoicesPage() {
           <strong className="text-3xl text-slate-900">{totalCount}</strong>
         </div>
         <div className="bg-white border border-slate-200 rounded-2xl p-5 shadow-sm">
-          <span className="text-xs font-bold text-slate-400 block mb-2">المسجل</span>
+          <span className="text-xs font-bold text-slate-400 block mb-2">العبارات المسجّلة</span>
           <strong className="text-3xl text-emerald-700">{recordedCount}</strong>
         </div>
         <div className="bg-white border border-slate-200 rounded-2xl p-5 shadow-sm">
-          <span className="text-xs font-bold text-slate-400 block mb-2">النواقص الأساسية <HelpTip title="النواقص الأساسية" text="عدد العبارات ذات الأولوية الأساسية التي ينقصها تسجيل للشخصية المختارة. استخدم مرشح «أساسي ناقص» للوصول إليها." /></span>
+          <span className="text-xs font-bold text-slate-400 block mb-2">عبارات أساسية غير مسجّلة <HelpTip title="عبارات أساسية غير مسجّلة" text="عدد العبارات ذات الأولوية الأساسية التي ينقصها تسجيل للشخصية المختارة. استخدم مرشح «الأساسية غير المسجّلة» للوصول إليها." /></span>
           <strong className="text-3xl text-red-700">{missingCriticalCount}</strong>
           <span className="text-xs text-slate-400 mr-2">من {criticalCount}</span>
         </div>
         <div className="bg-white border border-slate-200 rounded-2xl p-5 shadow-sm">
-          <span className="text-xs font-bold text-slate-400 block mb-2">اكتمال الشخصية الحالية <HelpTip title="اكتمال تسجيلات الشخصية" text="النسبة هي عدد العبارات المسجّلة لهذا الصوت من مجموع العبارات المطلوبة. تتغير عند تبديل الشخصية." /></span>
+          <span className="text-xs font-bold text-slate-400 block mb-2">اكتمال تسجيلات الشخصية <HelpTip title="اكتمال تسجيلات الشخصية" text="النسبة هي عدد العبارات المسجّلة لهذا الصوت من مجموع العبارات المطلوبة. تتغير عند تبديل الشخصية." /></span>
           <div className="flex items-center gap-3">
             <strong className="text-3xl text-sky-700">{completionPercent}%</strong>
             <div className="h-2 flex-1 rounded-full bg-slate-100 overflow-hidden">
@@ -763,7 +762,7 @@ export default function VoicesPage() {
           {!activeCharId ? (
             <div className="bg-slate-50 rounded-2xl border border-slate-200 border-dashed p-12 text-center">
               <Mic className="w-10 h-10 text-slate-400 mx-auto" />
-              <h3 className="text-lg font-bold text-slate-700 mt-4">اختر أو أضف شخصية صوتية للبدء بالتسجيل</h3>
+              <h3 className="text-lg font-bold text-slate-700 mt-4">اختر شخصية صوتية أو أضف شخصية جديدة لبدء التسجيل.</h3>
             </div>
           ) : (
             <>
@@ -780,17 +779,17 @@ export default function VoicesPage() {
                       value={searchTerm}
                       disabled={Boolean(isRecording)}
                       onChange={event => setSearchTerm(event.target.value)}
-                      placeholder="ابحث في عنوان العبارة أو النص أو المصدر..."
+                      placeholder="ابحث في عنوان العبارة أو النص أو المصدر…"
                       className="w-full bg-slate-50 border border-slate-200 rounded-xl py-3 pr-10 pl-4 text-sm focus:outline-none focus:border-sky-500"
                     />
                   </div>
                   <div className="flex flex-wrap items-center gap-2">
-                    <HelpTip title="بحث العبارات وتصفيتها" text="اكتب جزءًا من العنوان أو النص أو المصدر داخل المجموعة. اختر «الناقص» لعرض ما لم تسجله هذه الشخصية، أو «أساسي ناقص» للبدء بأهم العبارات." />
+                    <HelpTip title="بحث العبارات وتصفيتها" text="اكتب جزءًا من العنوان أو النص أو المصدر داخل المجموعة. اختر «غير المسجّل» لعرض ما لم تسجله هذه الشخصية، أو «الأساسية غير المسجّلة» للبدء بأهم العبارات." />
                     {[
                       { key: 'all', label: 'الكل' },
-                      { key: 'missing', label: 'الناقص' },
-                      { key: 'recorded', label: 'المسجل' },
-                      { key: 'critical', label: 'أساسي ناقص' },
+                      { key: 'missing', label: 'غير المسجّل' },
+                      { key: 'recorded', label: 'المسجّل' },
+                      { key: 'critical', label: 'الأساسية غير المسجّلة' },
                     ].map(filter => (
                       <button
                         key={filter.key}
