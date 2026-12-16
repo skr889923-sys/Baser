@@ -1,3 +1,4 @@
+import { VoiceCommands } from '../src/components/VoiceCommands';
 import { guidanceAr } from '@baser/navigation';
 import React, { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, StyleSheet, TextInput, View } from 'react-native';
@@ -151,6 +152,7 @@ export default function EmergencyScreen() {
             style={{ width: '100%', minHeight: 90, padding: 14, fontSize: 16, lineHeight: 24, color: theme.text, borderColor: theme.border, borderWidth: 1, borderRadius: 12, marginBottom: 16, direction: ar ? 'rtl' : 'ltr', textAlign: ar ? 'right' : 'left' }} />
           <PrimaryButton theme={theme} title={ar ? 'تأكيد طلب المساعدة' : 'Confirm help request'} onPress={submit} variant="danger" disabled={busy}
             accessibilityLabel={ar ? 'تأكيد إرسال طلب مساعدة عاجلة' : 'Confirm urgent help request'} />
+          {!busy && <VoiceCommands screen="emergency" confirm={submit} />}
         </View>
       )}
       {receipt && !terminal ? (

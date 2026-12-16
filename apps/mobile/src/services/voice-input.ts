@@ -1,0 +1,59 @@
+type Recognition = {
+  lang: string;
+  continuous: boolean;
+  interimResults: boolean;
+  onresult: ((event: { results: ArrayLike<{ isFinal: boolean; 0?: { transcript: string } }> }) => void) | null;
+  onend: (() => void) | null;
+  onerror: ((event: { error: string }) => void) | null;
+  start(): void;
+  abort(): void;
+};
+
+function recognizer() {
+  const host = globalThis as { SpeechRecognition?: new () => Recognition; webkitSpeechRecognition?: new () => Recognition };
+  return host.SpeechRecognition ?? host.webkitSpeechRecognition;
+}
+
+export function supportsVoiceInput() {
+  return typeof recognizer() === 'function';
+}
+
+export type VoiceInput = { text: string } | { error: 'denied' | 'empty' | 'unavailable' };
+
+export function listenOnce(language: 'ar' | 'en', signal: AbortSignal, deliver: (result: VoiceInput) => void) {
+  if (signal.aborted) return;
+  const Engine = recognizer();
+  if (!Engine) return deliver({ error: 'unavailable' });
+
+  let engine: Recognition;
+  let done = false;
+  const cancel = () => finish();
+  const timeout = setTimeout(() => finish({ error: 'empty' }), 12000);
+  function finish(result?: VoiceInput) {
+    if (done) return;
+    done = true;
+    clearTimeout(timeout);
+    signal.removeEventListener('abort', cancel);
+    if (engine) {
+      engine.onresult = engine.onerror = engine.onend = null;
+      try { engine.abort(); } catch { /* The browser may have ended the session. */ }
+    }
+    if (result && !signal.aborted) deliver(result);
+  }
+  signal.addEventListener('abort', cancel);
+  try {
+    engine = new Engine();
+    engine.lang = language === 'ar' ? 'ar-SA' : 'en-US';
+    engine.continuous = engine.interimResults = false;
+    engine.onresult = ({ results }) => {
+      const result = results[0];
+      if (!result?.isFinal || results.length !== 1) return;
+      const text = result[0]?.transcript.trim();
+      finish(text ? { text } : { error: 'empty' });
+    };
+    engine.onerror = ({ error }) => finish({ error: ['not-allowed', 'service-not-allowed'].includes(error)
+      ? 'denied' : error === 'no-speech' ? 'empty' : 'unavailable' });
+    engine.onend = () => finish({ error: 'empty' });
+    engine.start();
+  } catch { finish({ error: 'unavailable' }); }
+}

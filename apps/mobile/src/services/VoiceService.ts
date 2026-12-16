@@ -59,6 +59,14 @@ class VoiceService {
     }
   }
 
+  // A new prompt or a manual action must also end an open microphone session.
+  public beginListening() {
+    this.stop();
+    const controller = new AbortController();
+    this.current = controller;
+    return controller;
+  }
+
   public stop(): void {
     this.current?.abort();
     this.current = undefined;

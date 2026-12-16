@@ -1,8 +1,10 @@
-import { guidanceAr, resultCount, searchText } from '@baser/navigation';
+import { VoiceCommands } from '../src/components/VoiceCommands';
+import { destinationText } from '../src/services/voice-commands';
+import { guidanceAr, resultCount } from '@baser/navigation';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { FlatList, StyleSheet, TextInput, TouchableOpacity, View } from 'react-native';
 import { AppText as Text } from '../src/components/Typography';
-import { useLocalSearchParams, useRouter } from 'expo-router';
+import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { useNavigationStore } from '../src/store/useNavigationStore';
 import SupabaseService, { type LocatedPoint } from '../src/services/SupabaseService';
 import { NavigationPoint } from '@baser/types';
@@ -43,13 +45,15 @@ export default function DestinationScreen() {
   const { language, isHighContrast } = useNavigationStore();
   const theme = getInterfaceTheme(isHighContrast);
 
-  const [searchQuery, setSearchQuery] = useState('');
+  const [searchQuery, setSearchQuery] = useState(() => useNavigationStore.getState().pendingDestination);
+  const [voiceSearch, setVoiceSearch] = useState(Boolean(searchQuery));
   const [selectedCategory, setSelectedCategory] = useState<CategoryFilter>('all');
   const [points, setPoints] = useState<LocatedPoint[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
 
   const request = useRef(0);
+  useFocusEffect(useCallback(() => () => setVoiceSearch(false), []));
   const loadPoints = useCallback(async () => {
     const version = ++request.current;
     setLoading(true);
@@ -67,11 +71,13 @@ export default function DestinationScreen() {
   }, [language]);
 
   useEffect(() => {
+    useNavigationStore.setState({ pendingDestination: '' });
     void loadPoints();
     return () => { request.current++; };
   }, [loadPoints]);
 
   useEffect(() => {
+    if (voiceSearch) return;
     VoiceService.speak(
       language === 'ar'
         ? guidanceAr.destination
@@ -80,7 +86,7 @@ export default function DestinationScreen() {
   }, [language]);
 
   const filteredPoints = useMemo(() => {
-    const query = searchText(searchQuery);
+    const query = destinationText(searchQuery);
     return points.filter(point => {
       const categoryMatch =
         selectedCategory === 'all' ||
@@ -90,7 +96,7 @@ export default function DestinationScreen() {
         (selectedCategory === 'ramp' && point.type === 'ramp') ||
         (selectedCategory === 'services' && (point.type === 'office' || point.type === 'hall'));
 
-      const searchable = searchText([
+      const searchable = destinationText([
         point.name_ar,
         point.name_en,
         point.building?.name_ar, point.building?.name_en, point.building?.code,
@@ -108,15 +114,28 @@ export default function DestinationScreen() {
       VoiceService.speak(error || (language === 'ar' ? 'جارٍ تحميل الوجهات' : 'Loading destinations'));
       return;
     }
-    if (!filteredPoints.length) {
+    const first = filteredPoints[0];
+    if (!first) {
       void VoiceService.speak(language === 'ar' ? guidanceAr.noResults : 'No matching results.', language, 'destination.no_results');
-    } else if (language === 'ar') {
-      void VoiceService.speakParts([
-        { key: 'destination.results_found', text: 'عثرنا على نتائج مطابقة لبحثك.' },
-        { text: countText },
-      ], language);
-    } else void VoiceService.speak(countText, language);
+      return;
+    }
+    const ar = language === 'ar';
+    const firstLabel = ar ? 'النتيجة الأولى' : 'First result';
+    void VoiceService.speakParts([
+      ...(ar ? [{ key: 'destination.results_found', text: 'عثرنا على نتائج مطابقة لبحثك.' }] : []),
+      { text: countText + '.' },
+      ...(voiceSearch ? [
+        { text: filteredPoints.length > 1 ? firstLabel : '' },
+        { key: `point.${first.id}.name`, text: ar ? first.name_ar : first.name_en },
+      ] : []),
+    ], language);
   };
+
+  useEffect(() => {
+    if (!voiceSearch || loading) return;
+    setVoiceSearch(false);
+    announceResultCount();
+  }, [voiceSearch, loading, filteredPoints, error]);
 
   const handleSelectPoint = (point: NavigationPoint) => {
     VoiceService.stop();
@@ -155,13 +174,18 @@ export default function DestinationScreen() {
           placeholder={language === 'ar' ? 'ابحث عن مبنى أو قاعة أو مكتب…' : 'Search for a building, room or office…'}
           placeholderTextColor={theme.textSoft}
           value={searchQuery}
-          onChangeText={setSearchQuery}
+          onChangeText={value => { setVoiceSearch(false); setSearchQuery(value); }}
           onSubmitEditing={announceResultCount}
           returnKeyType="search"
           accessible={true}
           accessibilityLabel={language === 'ar' ? 'حقل البحث عن الوجهة' : 'Destination search field'}
           accessibilityHint={language === 'ar' ? 'اكتب اسم الوجهة ثم اضغط إدخال لسماع عدد النتائج' : 'Type a destination and press enter to hear result count'}
         />
+        <VoiceCommands screen="destination" search={query => {
+          setSearchQuery(query);
+          setSelectedCategory('all');
+          setVoiceSearch(true);
+        }} />
       </View>
 
       <View style={[styles.categories, { backgroundColor: theme.background }]}>

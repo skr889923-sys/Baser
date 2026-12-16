@@ -7,6 +7,7 @@ import NavigationService from '../services/NavigationService';
 import VoiceService from '../services/VoiceService';
 
 interface NavigationState {
+  pendingDestination: string;
   activeNetwork: NetworkPlan['network'] | null;
   isCheckingRoute: boolean;
   routeError: string;
@@ -35,6 +36,7 @@ interface NavigationState {
 }
 
 export const useNavigationStore = create<NavigationState>((set, get) => ({
+  pendingDestination: '',
   activeNetwork: null,
   isCheckingRoute: false,
   routeError: '',

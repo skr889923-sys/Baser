@@ -1,3 +1,4 @@
+import { VoiceCommands } from '../src/components/VoiceCommands';
 import { guidanceAr } from '@baser/navigation';
 import React, { useCallback, useRef } from 'react';
 import { StyleSheet, View } from 'react-native';
@@ -44,6 +45,7 @@ export default function HomeScreen() {
         title={ar ? 'إلى أين تريد الذهاب؟' : 'Where would you like to go?'}
         subtitle={ar ? 'ابدأ من ملصق الموقع داخل المبنى، أو ابحث عن وجهتك.' : 'Start at a tag inside the building, or look up your destination.'} />
 
+      <VoiceCommands screen="home" />
       <ActionTile featured theme={theme} label="QR" title={ar ? 'امسح رمز الموقع' : 'Scan a location tag'}
         subtitle={ar ? 'افتح الكاميرا لتسمع اسم المكان.' : 'Open the camera to hear your location.'}
         accessibilityLabel={ar ? 'امسح رمز الموقع' : 'Scan a location tag'}

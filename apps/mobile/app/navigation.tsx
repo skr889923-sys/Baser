@@ -1,3 +1,5 @@
+import { metersAr } from '@baser/navigation';
+import { VoiceCommands } from '../src/components/VoiceCommands';
 import React, { useEffect, useState } from 'react';
 import { Platform, StyleSheet, View } from 'react-native';
 import { AppText as Text } from '../src/components/Typography';
@@ -145,6 +147,18 @@ export default function NavigationScreen() {
           {language === 'ar' ? currentStep.instruction_ar : currentStep.instruction_en}
         </Text>
       </View>
+
+      <VoiceCommands screen="navigation" repeat={handleRepeat} stop={handleCancel} help={handleSOS}
+        remaining={() => {
+          const steps = routeSteps.slice(currentStepIndex);
+          const distance = Math.round(steps.reduce((total, step) => total + step.distance_meters, 0));
+          if (!Number.isFinite(distance) || distance <= 0) {
+            return language === 'ar' ? 'تقدير المسافة غير متاح.' : 'Distance estimate unavailable.';
+          }
+          return language === 'ar'
+            ? `المسافة التقريبية من بداية الخطوة الحالية إلى الوجهة هي ${metersAr(distance)}.`
+            : `About ${distance} ${distance === 1 ? 'meter' : 'meters'} from the start of this step to the destination.`;
+        }} />
 
       <View style={styles.metricsRow}>
         <MetricCard

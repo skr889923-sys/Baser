@@ -1,0 +1,96 @@
+const { test } = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const vm = require('node:vm');
+const ts = require('typescript');
+
+function service(file, globals = {}) {
+  const source = fs.readFileSync(path.join(__dirname, '../src/services', file + '.ts'), 'utf8');
+  const context = { exports: {}, require: () => require('../../../.test-build/packages/navigation/src'),
+    setTimeout, clearTimeout, ...globals };
+  vm.runInNewContext(ts.transpileModule(source, {
+    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 },
+  }).outputText, context);
+  return context.exports;
+}
+const { parseCommand, destinationText } = service('voice-commands');
+
+test('Voice search preserves names while matching spelling, vowels and Arabic digits', () => {
+  assert.equal(parseCommand('أُريدُ الذهابَ إلى   المكتبة المركزية؟', 'home').query, 'المكتبة المركزية');
+  assert.equal(parseCommand('Take me to Room 3.', 'home').query, 'Room 3');
+  assert.equal(parseCommand('Go to the library.', 'home').query, 'library');
+  assert.equal(parseCommand('قاعة ١٢', 'destination').query, 'قاعة ١٢');
+  assert.equal(destinationText('قَاعَة ١٢'), destinationText('قاعه 12'));
+  assert.equal(parseCommand('نص غير مفهوم', 'home').kind, 'unknown');
+  assert.equal(parseCommand('أين أنا؟', 'home').kind, 'locate');
+});
+
+test('Trip commands are explicit and scoped to active navigation', () => {
+  for (const [input, kind] of [['أَعِد التعليمات', 'repeat'], ['كم تبقّى للوصول؟', 'remaining'],
+    ['أوقف الرحلة', 'stop'], ['Stop navigation.', 'stop'], ['كم باقي؟', 'remaining']]) {
+    assert.equal(parseCommand(input, 'navigation').kind, kind);
+  }
+  assert.equal(parseCommand('لا توقف الرحلة', 'navigation').kind, 'unknown');
+  assert.equal(parseCommand('أوقف الرحلة', 'home').kind, 'unknown');
+});
+
+test('Only a separate explicit confirmation on the help screen can submit', () => {
+  for (const screen of ['home', 'navigation', 'destination']) {
+    for (const input of ['أحتاج إلى مساعدة', 'يحتاج الى مساعده', 'أنا أحتاج مساعدة', 'ساعدني', 'I need help']) {
+      assert.equal(parseCommand(input, screen).kind, 'help');
+      assert.equal(parseCommand(input, 'emergency').kind, 'unknown');
+    }
+    assert.notEqual(parseCommand('لا أحتاج إلى مساعدة', screen).kind, 'help');
+    assert.notEqual(parseCommand('أكّد طلب المساعدة', screen).kind, 'confirm');
+  }
+  for (const input of ['نعم', 'لا تؤكد طلب المساعدة', 'لا، تأكيد طلب المساعدة', 'I need help', 'أحتاج إلى مساعدة أكّد طلب المساعدة', 'yes']) {
+    assert.equal(parseCommand(input, 'emergency').kind, 'unknown');
+  }
+  for (const input of ['أكِّد طلب المساعدة', 'تأكيد طلب المساعدة.', 'Confirm help request']) {
+    assert.equal(parseCommand(input, 'emergency').kind, 'confirm');
+  }
+});
+
+function mockInput() {
+  let engine, timeout;
+  const results = [];
+  const controller = new AbortController();
+  class Engine {
+    start() { engine = this; }
+    abort() { this.aborted = true; }
+  }
+  const input = service('voice-input', { webkitSpeechRecognition: Engine, setTimeout: fn => { timeout = fn; }, clearTimeout() {} });
+  input.listenOnce('ar', controller.signal, result => results.push(result));
+  return { engine, results, controller, timeout };
+}
+
+test('One final recognition per press, ignoring interim and duplicate callbacks', () => {
+  const { engine, results } = mockInput();
+  assert.equal(engine.lang, 'ar-SA');
+  assert.equal(engine.continuous, false);
+  const result = engine.onresult;
+  const reply = isFinal => result({ results: [{ isFinal, 0: { transcript: 'أين أنا' } }] });
+  reply(false);
+  assert.equal(results.length, 0);
+  reply(true);
+  reply(true);
+  assert.equal(results.length, 1);
+  assert.equal(results[0].text, 'أين أنا');
+  assert.equal(engine.aborted, true);
+});
+
+test('Cancellation, timeout and denial prevent late emergency confirmations', () => {
+  for (const mode of ['cancel', 'timeout', 'denied']) {
+    const { controller, engine, results, timeout } = mockInput();
+    const reply = engine.onresult;
+    if (mode === 'cancel') controller.abort();
+    else if (mode === 'timeout') timeout();
+    else engine.onerror({ error: 'not-allowed' });
+    reply({ results: [{ isFinal: true, 0: { transcript: 'تأكيد طلب المساعدة' } }] });
+    assert.equal(results.length, mode === 'cancel' ? 0 : 1);
+    assert.equal(results[0]?.error, mode === 'cancel' ? undefined : mode === 'timeout' ? 'empty' : 'denied');
+    assert.equal(engine.aborted, true);
+  }
+  assert.equal(service('voice-input').supportsVoiceInput(), false);
+});
