@@ -29,7 +29,7 @@ export default function PermissionsScreen() {
     const msg = language === 'ar'
       ? guidanceAr.permissions
       : 'Allow location access to find nearby places and camera access to scan location tags.';
-    VoiceService.speak(msg);
+    VoiceService.speak(msg, language, 'permissions.intro');
   }, [language]);
 
   const requestLocation = async () => {
@@ -40,7 +40,8 @@ export default function PermissionsScreen() {
       VoiceService.speak(
         granted
           ? (language === 'ar' ? 'تم منح صلاحية الموقع بنجاح' : 'Location permission granted successfully')
-          : (language === 'ar' ? 'تم رفض صلاحية الموقع' : 'Location permission denied')
+          : (language === 'ar' ? 'تم رفض صلاحية الموقع' : 'Location permission denied'),
+        language, granted ? 'permissions.location_granted' : 'permissions.location_denied'
       );
     } catch (err) {
       console.warn('Location request error', err);
@@ -53,7 +54,8 @@ export default function PermissionsScreen() {
       VoiceService.speak(
         result.granted
           ? (language === 'ar' ? 'تم منح صلاحية الكاميرا بنجاح' : 'Camera permission granted successfully')
-          : (language === 'ar' ? 'تم رفض صلاحية الكاميرا' : 'Camera permission denied')
+          : (language === 'ar' ? 'تم رفض صلاحية الكاميرا' : 'Camera permission denied'),
+        language, result.granted ? 'permissions.camera_granted' : 'permissions.camera_denied'
       );
     } catch (err) {
       console.warn('Camera request error', err);

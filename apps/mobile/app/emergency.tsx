@@ -51,8 +51,14 @@ export default function EmergencyScreen() {
   }, [language]);
 
   useEffect(() => {
-    if (statusText) VoiceService.speak(statusText);
-  }, [statusText]);
+    if (statusText) void VoiceService.speak(statusText, language,
+      receipt?.status === 'new' ? 'emergency.sent' : receipt?.status === 'cancelled' ? 'emergency.cancelled' : undefined);
+  }, [statusText, language, receipt?.status]);
+
+  useEffect(() => {
+    if (!busy && !receipt && !error) void VoiceService.speak(ar ? guidanceAr.emergencyIntro
+      : 'Describe your location if possible, then select Confirm help request.', language, 'emergency.intro');
+  }, [busy, receipt, error, ar, language]);
 
   const refresh = async () => {
     if (locked.current) return;

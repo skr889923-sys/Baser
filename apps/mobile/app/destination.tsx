@@ -75,7 +75,7 @@ export default function DestinationScreen() {
     VoiceService.speak(
       language === 'ar'
         ? guidanceAr.destination
-        : 'Destination selection screen. Use search or select a category, then choose a destination.'
+        : 'Destination selection screen. Use search or select a category, then choose a destination.', language, 'destination.intro'
     );
   }, [language]);
 
@@ -108,8 +108,14 @@ export default function DestinationScreen() {
       VoiceService.speak(error || (language === 'ar' ? 'جارٍ تحميل الوجهات' : 'Loading destinations'));
       return;
     }
-    VoiceService.speak(filteredPoints.length ? countText
-      : language === 'ar' ? guidanceAr.noResults : 'No matching results.');
+    if (!filteredPoints.length) {
+      void VoiceService.speak(language === 'ar' ? guidanceAr.noResults : 'No matching results.', language, 'destination.no_results');
+    } else if (language === 'ar') {
+      void VoiceService.speakParts([
+        { key: 'destination.results_found', text: 'عثرنا على نتائج مطابقة لبحثك.' },
+        { text: countText },
+      ], language);
+    } else void VoiceService.speak(countText, language);
   };
 
   const handleSelectPoint = (point: NavigationPoint) => {

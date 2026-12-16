@@ -1,80 +1,90 @@
 import { routeSummaryAr } from '@baser/navigation';
-import * as Speech from 'expo-speech';
-import { Platform } from 'react-native';
+import { clipFor, loadVoices, setPreferences, useVoiceCatalog, type Language, type VoicePart } from './voice-catalog';
+import { playRecording, synthesize } from './voice-output';
 
 class VoiceService {
-  private lastSpokenText: string = '';
-  private rate: number = 0.9; // Slightly slower for better clarity
-  private language: 'ar' | 'en' = 'ar';
-  private isMuted: boolean = false;
+  private last?: { parts: VoicePart[]; language: Language };
+  private language: Language = 'ar';
+  private isMuted = false;
+  private current?: AbortController;
 
-  public async speak(text: string, forceLanguage?: 'ar' | 'en'): Promise<void> {
-    this.lastSpokenText = text;
-    if (this.isMuted) return; // Do not speak if muted
+  public speak(text: string, language = this.language, key?: string) {
+    return this.speakParts([{ text, key }], language);
+  }
 
-    const activeLanguage = forceLanguage || this.language;
-    const langCode = activeLanguage === 'ar' ? 'ar-SA' : 'en-US';
-
-    console.log(`[VoiceService] Speaking: "${text}" (${langCode})`);
-
+  public async speakParts(parts: VoicePart[], language = this.language): Promise<void> {
+    this.last = { parts, language };
+    if (useVoiceCatalog.getState().fallback) useVoiceCatalog.setState({ fallback: false });
+    this.stop();
+    if (this.isMuted) return;
+    const controller = new AbortController();
+    const { signal } = controller;
+    this.current = controller;
     try {
-      if (Platform.OS === 'web') {
-        if ('speechSynthesis' in window) {
-          window.speechSynthesis.cancel();
-          const utterance = new SpeechSynthesisUtterance(text);
-          utterance.lang = langCode;
-          utterance.rate = this.rate;
-          window.speechSynthesis.speak(utterance);
-        }
-      } else {
-        const isSpeaking = await Speech.isSpeakingAsync();
-        if (isSpeaking) {
-          await Speech.stop();
-        }
-        Speech.speak(text, {
-          language: langCode,
-          rate: this.rate,
-          pitch: 1.0,
-        });
+      const ready = loadVoices();
+      const catalog = useVoiceCatalog.getState();
+      const waitForClip = parts.some(part => part.key && !part.key.startsWith('emergency.'));
+      if (!catalog.voices.length && catalog.selected !== 'device' && waitForClip) {
+        // A slow catalogue must not block the initial prompt indefinitely.
+        let timer: ReturnType<typeof setTimeout> | undefined;
+        await Promise.race([ready, new Promise(resolve => { timer = setTimeout(resolve, 900); })]);
+        clearTimeout(timer);
       }
-    } catch (error) {
-      console.warn('[VoiceService] Error playing speech:', error);
+      const { rate } = useVoiceCatalog.getState();
+      // Keep a complete instruction in a single utterance when no clips match.
+      // Resolve all clips up front so a refresh cannot change speakers mid-sentence.
+      const queue: { text: string; url?: string }[] = [];
+      for (const part of parts) {
+        if (!part.text?.trim()) continue;
+        const url = clipFor(part, language);
+        const last = queue[queue.length - 1];
+        if (!url && last && !last.url) last.text += ' ' + part.text;
+        else queue.push({ text: part.text, url });
+      }
+      for (const { text, url } of queue) {
+        if (signal.aborted) return;
+        if (url) {
+          try {
+            if (await playRecording(url, rate, signal)) continue;
+          } catch { /* Unsupported format or unavailable player. */ }
+          if (!signal.aborted) useVoiceCatalog.setState({ fallback: true });
+        }
+        if (signal.aborted) return;
+        await synthesize(text, language === 'ar' ? 'ar-SA' : 'en-US', rate * 0.9, signal);
+      }
+    } catch {
+      if (!signal.aborted) console.warn('[VoiceService] Speech unavailable');
+    } finally {
+      if (this.current === controller) this.current = undefined;
     }
   }
 
-  public async stop(): Promise<void> {
-    try {
-      if (Platform.OS === 'web') {
-        if ('speechSynthesis' in window) {
-          window.speechSynthesis.cancel();
-        }
-      } else {
-        await Speech.stop();
-      }
-    } catch (error) {
-      console.warn('[VoiceService] Error stopping speech:', error);
-    }
+  public stop(): void {
+    this.current?.abort();
+    this.current = undefined;
   }
 
   public repeatLastInstruction(): void {
-    if (this.lastSpokenText) {
-      this.speak(this.lastSpokenText);
-    } else {
-      this.speak(this.language === 'ar' ? 'لا توجد تعليمات سابقة لتكرارها' : 'No previous instructions to repeat.');
-    }
+    if (this.last) void this.speakParts(this.last.parts, this.last.language);
+    else void this.speak(this.language === 'ar' ? 'لا توجد تعليمات سابقة لتكرارها' : 'No previous instructions to repeat.',
+      this.language, 'navigation.no_previous_instruction');
   }
 
   public setSpeechRate(rate: number): void {
-    this.rate = Math.max(0.5, Math.min(2.0, rate));
+    if (!Number.isFinite(rate)) return;
+    this.stop();
+    setPreferences({ rate: Math.max(0.5, Math.min(2, rate)) });
+  }
+
+  public selectVoice(selected: string | null): void {
+    this.stop();
+    setPreferences({ selected });
   }
 
   public toggleMute(): boolean {
     this.isMuted = !this.isMuted;
-    if (this.isMuted) {
-      this.stop();
-    } else {
-      this.speak(this.language === 'ar' ? 'تم تفعيل الصوت' : 'Voice enabled');
-    }
+    if (this.isMuted) this.stop();
+    else void this.speak(this.language === 'ar' ? 'تم تفعيل الصوت' : 'Voice enabled', this.language, 'system.voice_enabled');
     return this.isMuted;
   }
 
@@ -82,22 +92,21 @@ class VoiceService {
     return this.isMuted;
   }
 
-  public setVoiceLanguage(lang: 'ar' | 'en'): void {
+  public setVoiceLanguage(lang: Language): void {
+    if (lang !== this.language) this.stop();
     this.language = lang;
   }
 
-  public announceLocation(pointName: string, isAr: boolean = true): void {
-    const text = isAr 
-      ? `أنت الآن بالقرب من: ${pointName}` 
-      : `You are currently near: ${pointName}`;
-    this.speak(text);
+  public announceLocation(pointName: string, isAr = true): void {
+    if (isAr) void this.speakParts([{ key: 'system.near_prefix', text: 'أنت الآن بالقرب من' }, { text: pointName }], 'ar');
+    else void this.speak(`You are currently near ${pointName}`, 'en');
   }
 
-  public announceRouteSummary(routeName: string, distance: number, time: number, isAr: boolean = true): void {
-    const text = isAr 
+  public announceRouteSummary(routeName: string, distance: number, time: number, isAr = true, routeId?: string): void {
+    const text = isAr
       ? routeSummaryAr(routeName, distance, time)
       : `Selected route: ${routeName}. Total distance is ${distance} ${distance === 1 ? 'meter' : 'meters'}. Estimated duration is ${time} ${time === 1 ? 'minute' : 'minutes'}.`;
-    this.speak(text);
+    void this.speak(text, isAr ? 'ar' : 'en', routeId ? `route.${routeId}.summary` : undefined);
   }
 }
 

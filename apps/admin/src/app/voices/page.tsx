@@ -1,6 +1,6 @@
 'use client';
 
-import { guidanceAr, routeSummaryAr, searchText } from '@baser/navigation';
+import { guidanceAr, routeSummaryAr, searchText, recordingStatus, scriptRevision } from '@baser/navigation';
 import { HelpTip } from '@/components/AdminHelp';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { AlertCircle, CheckCircle2, Mic, PlayCircle, RefreshCw, Search, Square, UserPlus } from 'lucide-react';
@@ -17,7 +17,7 @@ import {
 } from '@baser/types';
 
 type PhrasePriority = 'critical' | 'standard' | 'optional';
-type RecordingFilter = 'all' | 'missing' | 'recorded' | 'critical';
+type RecordingFilter = 'review' | 'all' | 'missing' | 'recorded' | 'critical';
 
 type PhraseItem = {
   key: string;
@@ -142,7 +142,7 @@ const CORE_GROUPS: PhraseGroup[] = [
     title: 'الطوارئ SOS',
     description: 'طلب المساعدة ومتابعة حالة الطلب والتنبيه بالاهتزاز وإلغاء الطلب.',
     items: [
-      { key: 'emergency.intro', title: 'مقدمة الطوارئ', text: 'هل تحتاج إلى مساعدة عاجلة؟ صِف مكانك إن أمكن، ثم اضغط على «تأكيد طلب المساعدة».', source: 'الطوارئ', priority: 'critical' },
+      { key: 'emergency.intro', title: 'مقدمة الطوارئ', text: guidanceAr.emergencyIntro, source: 'الطوارئ', priority: 'critical' },
       { key: 'emergency.confirm_button', title: 'تأكيد طلب المساعدة', text: 'تأكيد طلب المساعدة', source: 'الطوارئ', priority: 'critical' },
       { key: 'emergency.sent', title: 'حفظ طلب المساعدة', text: guidanceAr.emergencySaved, source: 'الطوارئ', priority: 'critical' },
       { key: 'emergency.beacon_active', title: 'تفعيل الاهتزاز', text: 'التنبيه بالاهتزاز مفعّل.', source: 'تنبيه الطوارئ', priority: 'critical' },
@@ -405,6 +405,11 @@ export default function VoicesPage() {
   const allItems = useMemo(() => groups.flatMap(group => group.items), [groups]);
   const recordingsByKey = useMemo(() => Object.fromEntries(recordings.map(recording => [recording.phrase_key, recording])), [recordings]);
 
+  const extraRecordings = useMemo(() => {
+    const known = new Set(allItems.map(item => item.key));
+    return recordings.filter(recording => !known.has(recording.phrase_key));
+  }, [allItems, recordings]);
+
   const totalCount = allItems.length;
   const recordedCount = allItems.filter(item => recordingsByKey[item.key]).length;
   const criticalCount = allItems.filter(item => item.priority === 'critical').length;
@@ -421,6 +426,7 @@ export default function VoicesPage() {
 
         const matchesFilter =
           recordingFilter === 'all' ||
+          (recordingFilter === 'review' && hasRecording && recordingStatus(item.key, recordingsByKey[item.key].audio_url, item.text) !== 'current') ||
           (recordingFilter === 'missing' && !hasRecording) ||
           (recordingFilter === 'recorded' && hasRecording) ||
           (recordingFilter === 'critical' && item.priority === 'critical' && !hasRecording);
@@ -467,8 +473,10 @@ export default function VoicesPage() {
     }
   };
 
-  const startRecording = async (phraseKey: string) => {
+  const startRecording = async (item: PhraseItem) => {
+    const phraseKey = item.key;
     if (!activeCharId || recordingLock.current || loading || recordingsLoading || characterLock.current) return;
+    if (recordingsByKey[phraseKey] && !window.confirm('عند إيقاف التسجيل سيصبح المقطع الجديد هو المستخدم لهذه العبارة. سيبقى الملف السابق في التخزين. هل تريد المتابعة؟')) return;
     const characterId = activeCharId;
     recordingLock.current = true; setStarting(true); setIsRecording(phraseKey); setError(null); setMessage(null);
     try {
@@ -491,7 +499,7 @@ export default function VoicesPage() {
         try {
           if (failed) throw new Error('تعذر إكمال التسجيل. تحقق من الميكروفون وسجّل مجددًا.');
           const blob = new Blob(chunks, { type: recorder.mimeType || chunks[0]?.type || '' });
-          const draft = createRecordingDraft(characterId, phraseKey, blob);
+          const draft = createRecordingDraft(characterId, phraseKey, blob, scriptRevision(item.text));
           setPending(draft);
           void uploadRecording(draft);
         } catch (cause) {
@@ -540,6 +548,7 @@ export default function VoicesPage() {
 
   const renderPhraseItem = (item: PhraseItem) => {
     const recording = recordingsByKey[item.key];
+    const status = recording && recordingStatus(item.key, recording.audio_url, item.text);
     const isThisRecording = isRecording === item.key;
 
     return (
@@ -574,12 +583,19 @@ export default function VoicesPage() {
             <p dir="auto" className="break-words whitespace-pre-wrap text-sm text-slate-600 leading-7 bg-slate-50 border border-slate-100 rounded-lg p-3">
               {item.text}
             </p>
+            {recording && status !== 'current' && (
+              <p className="mt-2 text-sm leading-6 text-amber-800">
+                {status === 'legacy' ? 'تسجيل سابق بلا نسخة نصية موثّقة. استمع إليه لمطابقته مع العبارة.'
+                  : status === 'changed' ? 'تغيّر النص بعد التسجيل. يحتفظ النظام بالمقطع ويقرأ النص الجديد آليًا.'
+                  : 'تسجيل سابق يحتاج إلى مراجعة. يقرأ التطبيق النص الحالي آليًا إلى أن تُسجّل العبارة المحدّثة.'}
+              </p>
+            )}
             <p className="break-all text-[11px] text-slate-500 mt-2 font-mono text-left" dir="ltr">{item.key}</p>
           </div>
 
           <div className="w-full xl:w-72 flex flex-col gap-3 shrink-0">
             {recording && !isThisRecording && (
-              <audio src={recording.audio_url} controls className="w-full h-9" />
+              <audio src={recording.audio_url} controls preload="none" aria-label={item.title} className="w-full h-9" />
             )}
             {recording && <AdminRecordActions table="voice_recordings" record={recording} label={`تسجيل ${item.title}`} disabled={recordingBusy || characterSaving || recordingsLoading}
               fields={[{key:'audio_url',label:'رابط الملف الصوتي (HTTPS)',help:'أدخل رابط HTTPS مباشرًا للملف الذي تريد تشغيله لهذه العبارة والشخصية.',required:true}]}
@@ -598,7 +614,7 @@ export default function VoicesPage() {
               </button>
             ) : (
               <button
-                onClick={() => startRecording(item.key)}
+                onClick={() => startRecording(item)}
                 disabled={!activeCharId || recordingBusy || loading || recordingsLoading || characterSaving}
                 className={`w-full flex items-center justify-center gap-2 px-4 py-2.5 rounded-lg font-bold transition-all ${
                   recordingBusy || !activeCharId || loading || recordingsLoading || characterSaving
@@ -647,6 +663,19 @@ export default function VoicesPage() {
         </div>
       </div>}
       {recordingsLoading && <p role="status" className="text-slate-500">جارٍ تحميل تسجيلات الشخصية…</p>}
+
+      {extraRecordings.length > 0 && !loading && !recordingsLoading && (
+        <details className="rounded-2xl border border-slate-200 bg-white p-5">
+          <summary className="cursor-pointer font-bold">تسجيلات بمفاتيح سابقة ({extraRecordings.length})</summary>
+          {extraRecordings.map(recording => (
+            <div key={recording.id} className="mt-4 flex flex-wrap items-center justify-between gap-3">
+              <span className="break-all">{recording.phrase_key === 'voice_enabled'
+                ? 'تفعيل الصوت (تسجيل سابق)' : recording.phrase_key}</span>
+              <audio controls preload="none" aria-label={recording.phrase_key} src={recording.audio_url} className="max-w-full" />
+            </div>
+          ))}
+        </details>
+      )}
 
       <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
         <div className="bg-white border border-slate-200 rounded-2xl p-5 shadow-sm">
@@ -784,9 +813,10 @@ export default function VoicesPage() {
                     />
                   </div>
                   <div className="flex flex-wrap items-center gap-2">
-                    <HelpTip title="بحث العبارات وتصفيتها" text="اكتب جزءًا من العنوان أو النص أو المصدر داخل المجموعة. اختر «غير المسجّل» لعرض ما لم تسجله هذه الشخصية، أو «الأساسية غير المسجّلة» للبدء بأهم العبارات." />
+                    <HelpTip title="بحث العبارات وتصفيتها" text="اكتب جزءًا من العنوان أو النص أو المصدر داخل المجموعة. اختر «تحتاج إلى مراجعة» لرؤية التسجيلات القديمة والعبارات التي تغيّر نصها، أو «غير المسجّل» لعرض ما لم تسجله هذه الشخصية." />
                     {[
                       { key: 'all', label: 'الكل' },
+                      { key: 'review', label: 'تحتاج إلى مراجعة' },
                       { key: 'missing', label: 'غير المسجّل' },
                       { key: 'recorded', label: 'المسجّل' },
                       { key: 'critical', label: 'الأساسية غير المسجّلة' },

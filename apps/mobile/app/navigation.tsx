@@ -72,11 +72,18 @@ export default function NavigationScreen() {
     return () => { active = false; subscription?.remove(); };
   }, [isGuiding, language]);
 
+  useEffect(() => {
+    if (!isGuiding && !routeError && !activeRoute) {
+      void VoiceService.speak(language === 'ar' ? 'لا توجد رحلة نشطة حاليًا.' : 'No active navigation session.',
+        language, 'navigation.no_active_session');
+    }
+  }, []);
+
   const handleCancel = () => {
     HapticsService.trigger('continue');
-    VoiceService.speak(language === 'ar' ? 'أُلغيت الرحلة.' : 'Navigation cancelled');
+    VoiceService.stop();
     stopNavigation();
-    router.replace('/home');
+    router.replace({ pathname: '/home', params: { cancelled: '1' } });
   };
 
   const handleRepeat = () => {
@@ -87,6 +94,7 @@ export default function NavigationScreen() {
 
   const handleSOS = () => {
     HapticsService.trigger('emergency');
+    VoiceService.stop();
     router.push('/emergency');
   };
 

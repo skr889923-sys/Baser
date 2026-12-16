@@ -1,5 +1,5 @@
 import { guidanceAr } from '@baser/navigation';
-import React, { useEffect } from 'react';
+import React, { useEffect, useRef } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { useRouter } from 'expo-router';
 import { useNavigationStore } from '../src/store/useNavigationStore';
@@ -18,23 +18,27 @@ export default function WelcomeScreen() {
   const { language, setLanguage, isHighContrast } = useNavigationStore();
   const theme = getInterfaceTheme(isHighContrast);
 
+  const timer = useRef<ReturnType<typeof setTimeout>>();
+  const welcome = () => {
+    clearTimeout(timer.current);
+    void VoiceService.speak(language === 'ar' ? guidanceAr.welcome
+      : 'Welcome to Baseera. Choose a guidance language, then select Start setup.', language, 'onboarding.welcome');
+  };
   useEffect(() => {
-    const timer = setTimeout(() => {
-      const welcomeMsg = language === 'ar'
-        ? guidanceAr.welcome
-        : 'Welcome to Baseera. Choose a guidance language, then select Start setup.';
-      VoiceService.speak(welcomeMsg);
-    }, 800);
-    return () => clearTimeout(timer);
-  }, [language]);
+    timer.current = setTimeout(welcome, 800);
+    return () => clearTimeout(timer.current);
+  }, []);
 
   const selectLanguage = (lang: 'ar' | 'en') => {
+    clearTimeout(timer.current);
     setLanguage(lang);
     VoiceService.setVoiceLanguage(lang);
-    VoiceService.speak(lang === 'ar' ? 'تم تفعيل اللغة العربية' : 'English language activated');
+    VoiceService.speak(lang === 'ar' ? 'تم تفعيل اللغة العربية' : 'English language activated', lang,
+      lang === 'ar' ? 'onboarding.language_ar_enabled' : 'onboarding.language_en_enabled');
   };
 
   const handleStart = () => {
+    clearTimeout(timer.current);
     VoiceService.stop();
     router.push('/permissions');
   };
@@ -94,6 +98,9 @@ export default function WelcomeScreen() {
         accessibilityLabel={language === 'ar' ? 'ابدأ إعداد تطبيق بصيرة' : 'Start Baseera setup'}
         accessibilityHint={language === 'ar' ? 'اضغط مرتين للانتقال إلى شاشة الصلاحيات' : 'Double tap to proceed to permissions'}
       />
+      <PrimaryButton theme={theme} variant="ghost" onPress={welcome}
+        title={language === 'ar' ? 'استمع إلى الترحيب' : 'Play welcome message'}
+        accessibilityLabel={language === 'ar' ? 'استمع إلى الترحيب' : 'Play welcome message'} />
     </ScreenShell>
   );
 }

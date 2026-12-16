@@ -157,3 +157,16 @@ test('duplicate legacy metadata and empty audio fail before uploading or replaci
   await assert.rejects(saveVoiceRecording(backend.client, createRecordingDraft('character-1', 'qr.intro', audio())));
   assert.equal(backend.uploads.length, 0); assert.equal(backend.writes.length, 0);
 });
+
+test('script tags detect edits without changing original recording keys or object paths', async () => {
+  const { recordingStatus, scriptRevision } = require('../../../.test-build/packages/navigation/src');
+  const original = 'تقدّم إلى الأمام';
+  const job = createRecordingDraft('character-1', 'route_step.step.instruction', audio(), scriptRevision(original));
+  const backend = voiceBackend();
+  const saved = await saveVoiceRecording(backend.client, job);
+  assert.equal(saved.phrase_key, 'route_step.step.instruction');
+  assert.equal(recordingStatus(saved.phrase_key, saved.audio_url, original), 'current');
+  assert.equal(recordingStatus(saved.phrase_key, saved.audio_url, 'استدر إلى الخلف'), 'changed');
+  assert.equal(recordingStatus('onboarding.welcome', 'https://example.test/old.webm', 'ترحيب'), 'legacy');
+  assert.equal(recordingStatus('emergency.sent', 'https://example.test/old.webm', 'طلب'), 'review');
+});

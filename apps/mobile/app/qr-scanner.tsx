@@ -60,8 +60,8 @@ function ScannerSession() {
 
   useEffect(() => {
     void VoiceService.speak(ar ? guidanceAr.scan
-      : 'Point the camera at a location tag. Its location will be spoken when recognized.');
-  }, [ar]);
+      : 'Point the camera at a location tag. Its location will be spoken when recognized.', language, 'qr.intro');
+  }, [ar, language]);
 
   const cameraReady = useCallback((active: ActiveCamera) => {
     setCamera(active);
@@ -72,12 +72,12 @@ function ScannerSession() {
       : side === 'back' ? (ar ? 'الكاميرا الخلفية جاهزة.' : 'Rear camera ready.')
       : (ar ? 'الكاميرا جاهزة للمسح.' : 'Camera ready to scan.');
     void VoiceService.speak(message);
-  }, [ar]);
+  }, [ar, language]);
 
   const cameraFailed = useCallback((reason: CameraFailure) => {
     setFailure(reason);
     void VoiceService.speak(cameraMessages[reason][ar ? 0 : 1]);
-  }, [ar]);
+  }, [ar, language]);
 
   const onRead = useCallback(async (content: string) => {
     if (reading.current || !mounted.current || !content) return;
@@ -90,20 +90,25 @@ function ScannerSession() {
       if (!mounted.current) return;
       if (!point || !point.is_active) {
         setResult({ state: 'unknown' });
-        void VoiceService.speak(ar ? guidanceAr.unknownCode : 'Code read. It has no available location.');
+        void VoiceService.speak(ar ? guidanceAr.unknownCode : 'Code read. It has no available location.', language, 'qr.unknown_code');
         return;
       }
       setResult({ state: 'found', point });
       HapticsService.trigger('arrived');
       void SupabaseService.logQRScan(content).catch(() => {});
-      void VoiceService.speak(ar ? `أنت الآن عند ${point.name_ar}. ${point.audio_instruction_ar || ''}`
-        : `You are at ${point.name_en}. ${point.audio_instruction_en || ''}`);
+      if (ar) {
+        void VoiceService.speakParts([
+          { key: 'qr.success_template', text: 'تم تحديد موقعك.' },
+          { key: `point.${point.id}.name`, text: point.name_ar },
+          { key: `point.${point.id}.instruction`, text: point.audio_instruction_ar || '' },
+        ], language);
+      } else void VoiceService.speak(`You are at ${point.name_en}. ${point.audio_instruction_en || ''}`, language);
     } catch {
       if (!mounted.current) return;
       setResult({ state: 'offline' });
-      void VoiceService.speak(ar ? guidanceAr.scanError : 'Code read. Could not verify the location.');
+      void VoiceService.speak(ar ? guidanceAr.scanError : 'Code read. Could not verify the location.', language, 'qr.scan_error');
     }
-  }, [ar]);
+  }, [ar, language]);
 
   function openCamera(next: CameraChoice) {
     setCamera(null);
@@ -112,6 +117,7 @@ function ScannerSession() {
   }
 
   function reset() {
+    void VoiceService.speak(ar ? 'جاهز للمسح مجددًا.' : 'Ready to scan again.', language, 'qr.ready_again');
     reading.current = false;
     openCamera(choice);
     setResult({ state: 'scanning' });

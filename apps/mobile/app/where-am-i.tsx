@@ -39,10 +39,11 @@ function describePoint(point: NavigationPoint, distance: number, language: 'ar' 
   const description = (ar ? point.description_ar : point.description_en)?.trim();
   const name = ar ? point.name_ar : point.name_en;
   return [
-    ar ? `أقرب نقطة مسجّلة هي ${name}.` : `The nearest recorded point is ${name}.`,
-    ar ? `المسافة التقريبية ${metersAr(distance)}.` : `About ${distance} ${distance === 1 ? 'meter' : 'meters'} away.`,
-    description !== name && description,
-  ].filter(Boolean).join(' ');
+    { key: 'where.location_template', text: ar ? 'أقرب نقطة مسجّلة هي' : 'The nearest recorded point is' },
+    { key: `point.${point.id}.name`, text: name },
+    { text: ar ? `المسافة التقريبية ${metersAr(distance)}.` : `About ${distance} ${distance === 1 ? 'meter' : 'meters'} away.` },
+    { key: `point.${point.id}.description`, text: description && description !== name ? description : '' },
+  ];
 }
 
 export default function WhereAmIScreen() {
@@ -68,7 +69,7 @@ export default function WhereAmIScreen() {
         if (status !== 'granted') {
           const text = language === 'ar' ? guidanceAr.locationPermission : 'Location permission is required.';
           setError(text);
-          VoiceService.speak(text);
+          VoiceService.speak(text, language, 'where.location_permission_required');
           return;
         }
 
@@ -90,12 +91,12 @@ export default function WhereAmIScreen() {
         const computedDistance = Math.round(NavigationService.getDistance(coords.latitude, coords.longitude, point.latitude, point.longitude));
         setDistance(computedDistance);
 
-        VoiceService.speak(describePoint(point, computedDistance, language));
+        VoiceService.speakParts(describePoint(point, computedDistance, language), language);
       } catch (err) {
         if (!current) return;
         const text = language === 'ar' ? guidanceAr.locationError : 'Failed to retrieve your current location.';
         setError(text);
-        VoiceService.speak(text);
+        VoiceService.speak(text, language, 'where.gps_failed');
       } finally {
         if (current) setLoading(false);
       }
@@ -108,7 +109,7 @@ export default function WhereAmIScreen() {
   const repeatLocation = () => {
     HapticsService.trigger('continue');
     if (nearestPoint) {
-      VoiceService.speak(describePoint(nearestPoint, distance, language));
+      VoiceService.speakParts(describePoint(nearestPoint, distance, language), language);
     }
   };
 

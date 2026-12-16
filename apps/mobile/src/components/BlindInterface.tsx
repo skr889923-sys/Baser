@@ -106,6 +106,7 @@ type SignalGlyphProps = {
 
 type IconName = React.ComponentProps<typeof Ionicons>['name'];
 const glyphIcons: Record<string, IconName | undefined> = {
+  VOICE: 'mic-outline', DEVICE: 'phone-portrait-outline',
   B01: 'compass-outline', NAV: 'compass-outline', GO: 'navigate-outline', MAP: 'map-outline',
   GPS: 'locate-outline', QR: 'qr-code-outline', FIX: 'flag-outline', SET: 'options-outline',
   SOS: 'call-outline', OK: 'checkmark-circle-outline', ERR: 'alert-circle-outline',

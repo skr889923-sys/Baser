@@ -1,7 +1,7 @@
 import { guidanceAr } from '@baser/navigation';
-import React, { useEffect } from 'react';
+import React, { useCallback, useRef } from 'react';
 import { StyleSheet, View } from 'react-native';
-import { useRouter } from 'expo-router';
+import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { useNavigationStore } from '../src/store/useNavigationStore';
 import VoiceService from '../src/services/VoiceService';
 import HapticsService from '../src/services/HapticsService';
@@ -9,14 +9,21 @@ import { ActionTile, getInterfaceTheme, HeroPanel, ScreenShell, SectionHeader } 
 
 export default function HomeScreen() {
   const router = useRouter();
+  const { cancelled } = useLocalSearchParams<{ cancelled?: string }>();
+  const announceCancel = useRef(cancelled === '1');
   const { language, isHighContrast } = useNavigationStore();
   const theme = getInterfaceTheme(isHighContrast);
   const ar = language === 'ar';
 
-  useEffect(() => {
+  useFocusEffect(useCallback(() => {
+    if (announceCancel.current) {
+      announceCancel.current = false;
+      void VoiceService.speak(ar ? 'أُلغيت الرحلة.' : 'Navigation cancelled', language, 'navigation.cancelled');
+      return;
+    }
     void VoiceService.speak(ar ? guidanceAr.home
-      : 'Home. Scan a location tag or choose a destination. Emergency assistance is at the end of the menu.');
-  }, [ar]);
+      : 'Home. Scan a location tag or choose a destination. Emergency assistance is at the end of the menu.', language, 'home.intro');
+  }, [ar, language]));
 
   const tools = [
     { path: '/where-am-i', icon: 'GPS', title: ar ? 'أين أنا؟' : 'Where am I?', detail: ar ? 'استمع إلى اسم أقرب نقطة إليك.' : 'Hear the nearest location.' },
@@ -27,6 +34,7 @@ export default function HomeScreen() {
 
   function open(path: typeof tools[number]['path'] | '/qr-scanner' | '/destination' | '/emergency') {
     HapticsService.trigger('continue');
+    VoiceService.stop();
     router.push(path);
   }
 

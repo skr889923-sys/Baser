@@ -7,13 +7,14 @@ export type RecordingDraft = {
   recordId?: string; audioUrl?: string; uploaded?: boolean;
 };
 
-export function createRecordingDraft(characterId: string, phraseKey: string, blob: Blob): RecordingDraft {
+export function createRecordingDraft(characterId: string, phraseKey: string, blob: Blob, revision?: string): RecordingDraft {
   if (!characterId || !phraseKey || !blob.size) throw new Error('التسجيل فارغ؛ سجّل المقطع مجددًا.');
   const mime = blob.type.split(';')[0];
   const extension = ({ 'audio/webm': 'webm', 'audio/mp4': 'm4a', 'audio/ogg': 'ogg', 'audio/wav': 'wav' } as Record<string, string>)[mime];
   if (!extension) throw new Error('تنسيق التسجيل غير مدعوم في هذا المتصفح.');
+  const tag = revision ? `-script-${revision}` : '';
   return { characterId, phraseKey, blob,
-    path: `${characterId}/${phraseKey.replace(/[^a-zA-Z0-9._-]/g, '_')}-${crypto.randomUUID()}.${extension}` };
+    path: `${characterId}/${phraseKey.replace(/[^a-zA-Z0-9._-]/g, '_')}${tag}-${crypto.randomUUID()}.${extension}` };
 }
 
 // New recordings for the same character/phrase share an id across tabs. This

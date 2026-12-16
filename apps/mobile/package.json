@@ -20,6 +20,7 @@
     "@supabase/supabase-js": "^2.108.2",
     "@zxing/library": "0.21.3",
     "expo": "~51.0.0",
+    "expo-av": "~14.0.7",
     "expo-camera": "~15.0.0",
     "expo-constants": "~16.0.2",
     "expo-crypto": "~13.0.2",

@@ -80,19 +80,15 @@ class NavigationService {
 
   // Speak the step direction and text
   public async speakStep(step: RouteStep, isAr: boolean = true): Promise<void> {
-    let text = isAr ? step.instruction_ar : step.instruction_en;
-    
+    const parts = [{ key: `route_step.${step.id}.instruction`, text: isAr ? step.instruction_ar : step.instruction_en }];
     if (step.direction === 'elevator_up' || step.direction === 'elevator_down') {
-      text += isAr
-        ? ` — ${guidanceAr.elevator}`
-        : " - Check that the elevator has arrived and its doors are open before entering. Confirm arrival after exiting on the required floor.";
+      parts.push({ key: 'navigation.elevator_notice', text: isAr ? guidanceAr.elevator
+        : 'Check that the elevator has arrived and its doors are open before entering. Confirm arrival after exiting on the required floor.' });
     } else if (step.direction === 'stairs_up' || step.direction === 'stairs_down') {
-      text += isAr
-        ? ` — ${guidanceAr.stairs}`
-        : " - Please be careful using the stairs. Press the confirm button when you reach the new floor.";
+      parts.push({ key: 'navigation.stairs_notice', text: isAr ? guidanceAr.stairs
+        : 'Please be careful using the stairs. Confirm when you reach the required floor.' });
     }
-
-    await VoiceService.speak(text);
+    await VoiceService.speakParts(parts, isAr ? 'ar' : 'en');
   }
 
   public async triggerHaptic(step: RouteStep): Promise<void> {
@@ -104,8 +100,8 @@ class NavigationService {
       ? guidanceAr.deviation
       : 'You may be off the route. Stop and check your location.';
     
-    await HapticsService.trigger('warning');
-    await VoiceService.speak(text);
+    void HapticsService.trigger('warning');
+    await VoiceService.speak(text, isAr ? 'ar' : 'en', 'navigation.deviation_warning');
   }
 
   public async announceArrival(isAr: boolean = true): Promise<void> {
@@ -113,8 +109,8 @@ class NavigationService {
       ? guidanceAr.arrival
       : 'You have successfully arrived at your destination. Thank you for using Baseera.';
     
-    await HapticsService.trigger('arrived');
-    await VoiceService.speak(text);
+    void HapticsService.trigger('arrived');
+    await VoiceService.speak(text, isAr ? 'ar' : 'en', 'navigation.arrival');
   }
 }
 

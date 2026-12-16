@@ -4,6 +4,7 @@ import { StyleSheet, View } from 'react-native';
 import { AppText as Text } from '../src/components/Typography';
 import { useRouter } from 'expo-router';
 import { useNavigationStore } from '../src/store/useNavigationStore';
+import { VoiceSettings } from '../src/components/VoiceSettings';
 import VoiceService from '../src/services/VoiceService';
 import HapticsService from '../src/services/HapticsService';
 import {
@@ -32,15 +33,16 @@ export default function SettingsScreen() {
     VoiceService.speak(
       language === 'ar'
         ? guidanceAr.settings
-        : 'Settings screen. You can change language, contrast, route preference, or test voice and haptics.'
+        : 'Settings screen. You can change language, contrast, route preference, or test voice and haptics.', language, 'settings.intro'
     );
-  }, [language]);
+  }, []);
 
   const toggleLanguage = () => {
     const nextLang = language === 'ar' ? 'en' : 'ar';
     setLanguage(nextLang);
     VoiceService.setVoiceLanguage(nextLang);
-    VoiceService.speak(nextLang === 'ar' ? guidanceAr.switchedArabic : 'Application switched to English');
+    VoiceService.speak(nextLang === 'ar' ? guidanceAr.switchedArabic : 'Application switched to English',
+      nextLang, nextLang === 'ar' ? 'settings.switched_ar' : 'settings.switched_en');
   };
 
   const handleTestFeatures = () => {
@@ -48,7 +50,7 @@ export default function SettingsScreen() {
     VoiceService.speak(
       language === 'ar'
         ? guidanceAr.test
-        : 'This is a speech and vibration test.'
+        : 'This is a speech and vibration test.', language, 'settings.test_success'
     );
   };
 
@@ -104,11 +106,14 @@ export default function SettingsScreen() {
           VoiceService.speak(
             language === 'ar'
               ? `تم ${!isHighContrast ? 'تفعيل' : 'تعطيل'} وضع التباين العالي`
-              : `High contrast mode ${!isHighContrast ? 'enabled' : 'disabled'}`
+              : `High contrast mode ${!isHighContrast ? 'enabled' : 'disabled'}`,
+            language, !isHighContrast ? 'settings.high_contrast_enabled' : 'settings.high_contrast_disabled'
           );
         }}
         accessibilityLabel={language === 'ar' ? `وضع التباين العالي: ${isHighContrast ? 'نشط' : 'غير نشط'}` : `High contrast mode: ${isHighContrast ? 'On' : 'Off'}`}
       />
+
+      <VoiceSettings language={language} theme={theme} muted={isMuted} />
 
       <Text style={[styles.sectionTitle, { color: theme.text }]}>
         {language === 'ar' ? 'تفضيل المسار' : 'Route preference'}
@@ -125,7 +130,7 @@ export default function SettingsScreen() {
           onPress={() => {
             setRoutePreference('safe_accessible');
             HapticsService.trigger('continue');
-            VoiceService.speak(language === 'ar' ? guidanceAr.accessible : 'Accessible route preference selected');
+            VoiceService.speak(language === 'ar' ? guidanceAr.accessible : 'Accessible route preference selected', language, 'settings.route_accessible');
           }}
           accessibilityLabel={language === 'ar' ? 'تفضيل المسار المهيّأ' : 'Prefer accessible route'}
         />
@@ -139,7 +144,7 @@ export default function SettingsScreen() {
           onPress={() => {
             setRoutePreference('fastest');
             HapticsService.trigger('continue');
-            VoiceService.speak(language === 'ar' ? guidanceAr.shortest : 'Shortest route preference selected');
+            VoiceService.speak(language === 'ar' ? guidanceAr.shortest : 'Shortest route preference selected', language, 'settings.route_fastest');
           }}
           accessibilityLabel={language === 'ar' ? 'تفضيل أقصر مسار' : 'Prefer shortest route'}
         />

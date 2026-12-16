@@ -86,14 +86,14 @@ export default function ReportScreen() {
     VoiceService.speak(
       language === 'ar'
         ? guidanceAr.report
-        : 'Report obstacle screen. Choose the issue type, and optionally add a short description before sending.'
+        : 'Report obstacle screen. Choose the issue type, and optionally add a short description before sending.', language, 'report.intro'
     );
   }, [language]);
 
   const handleSelectType = (type: ReportType, nameAr: string, nameEn: string) => {
     HapticsService.trigger('continue');
     setReportType(type);
-    VoiceService.speak(language === 'ar' ? `تم اختيار ${nameAr}` : `Selected ${nameEn}`);
+    VoiceService.speak(language === 'ar' ? nameAr : `Selected ${nameEn}`, language, `report.${type}`);
   };
 
   const handleSubmit = async () => {
@@ -112,7 +112,7 @@ export default function ReportScreen() {
       if (mounted.current) {
         setReceipt(saved);
         HapticsService.trigger('arrived');
-        VoiceService.speak(language === 'ar' ? guidanceAr.reportSaved : 'Report saved. Keep its reference for follow-up.');
+        VoiceService.speak(language === 'ar' ? guidanceAr.reportSaved : 'Report saved. Keep its reference for follow-up.', language, 'report.submit_success');
       }
     } catch (cause) {
       const message = requestErrorMessage(cause, language);

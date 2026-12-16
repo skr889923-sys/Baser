@@ -5,6 +5,7 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import { Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useNavigationStore } from '../src/store/useNavigationStore';
+import { loadVoices } from '../src/services/voice-catalog';
 import VoiceService from '../src/services/VoiceService';
 import { getInterfaceTheme } from '../src/components/BlindInterface';
 
@@ -14,7 +15,7 @@ export default function RootLayout() {
   const theme = getInterfaceTheme(isHighContrast);
 
   useEffect(() => {
-    // Set initial voice service configs
+    void loadVoices();
     VoiceService.setVoiceLanguage(language);
   }, [language]);
 

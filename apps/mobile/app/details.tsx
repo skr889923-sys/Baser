@@ -43,7 +43,7 @@ export default function DetailsScreen() {
     setSteps([]);
     setPoint(null);
     setError('');
-    const unavailable = (message: string) => { setError(message); void VoiceService.speak(message); };
+    const unavailable = (message: string, key?: string) => { setError(message); void VoiceService.speak(message, language, key); };
     const loadRouteData = async () => {
       setLoading(true);
       try {
@@ -54,17 +54,20 @@ export default function DetailsScreen() {
         if (!dest) return unavailable(language === 'ar' ? 'الوجهة غير متاحة.' : 'Destination unavailable.');
         if (startPointId === dest.id) return unavailable(language === 'ar' ? 'أنت عند الوجهة التي اخترتها.' : 'You are already at the selected destination.');
         if (!startPointId || !points.some(p => p.id === startPointId)) {
-          return unavailable(language === 'ar' ? guidanceAr.needStart : 'Scan a QR tag at your position to confirm the start for this destination.');
+          return unavailable(language === 'ar' ? guidanceAr.needStart : 'Scan a QR tag at your position to confirm the start for this destination.', 'destination.need_start_point');
         }
         const plan = await NavigationService.findGuidance(startPointId, dest.id, routeTypePreference, points);
         if (!current()) return;
-        if (!plan) return unavailable(language === 'ar' ? guidanceAr.noRoute : 'No available route with complete guidance meets your needs.');
+        if (!plan) return unavailable(language === 'ar' ? guidanceAr.noRoute : 'No available route with complete guidance meets your needs.', 'destination.no_route');
         const bestRoute = plan.route;
         setRoute(bestRoute);
         setSteps(plan.steps);
-        VoiceService.speak(language === 'ar'
-          ? `المسافة إلى ${dest.name_ar} هي ${metersAr(bestRoute.distance_meters)}. اضغط على «ابدأ الإرشاد الصوتي» للمتابعة.`
-          : `The distance to ${dest.name_en} is ${bestRoute.distance_meters} ${bestRoute.distance_meters === 1 ? 'meter' : 'meters'}. Select Start voice guidance to continue.`);
+        if (language === 'ar') {
+          void VoiceService.speakParts([
+            { key: `point.${dest.id}.name`, text: dest.name_ar },
+            { text: `المسافة ${metersAr(bestRoute.distance_meters)}. اضغط على «ابدأ الإرشاد الصوتي» للمتابعة.` },
+          ], language);
+        } else void VoiceService.speak(`The distance to ${dest.name_en} is ${bestRoute.distance_meters} ${bestRoute.distance_meters === 1 ? 'meter' : 'meters'}. Select Start voice guidance to continue.`, language);
       } catch {
         if (current()) unavailable(language === 'ar' ? 'تعذر تحميل بيانات المسار. تحقق من الاتصال ثم أعد المحاولة.' : 'Could not load route data. Check your connection and try again.');
       } finally {
@@ -157,6 +160,14 @@ export default function DetailsScreen() {
           label={language === 'ar' ? 'المسافة' : 'Distance'}
         />
       </View>
+
+      <PrimaryButton theme={theme} variant="secondary"
+        title={language === 'ar' ? 'استمع إلى ملخص المسار' : 'Listen to route summary'}
+        accessibilityLabel={language === 'ar' ? 'استمع إلى ملخص المسار' : 'Listen to route summary'}
+        onPress={() => VoiceService.announceRouteSummary(
+          (language === 'ar' ? route.name_ar : route.name_en) || (language === 'ar' ? point.name_ar : point.name_en),
+          route.distance_meters, route.estimated_minutes, language === 'ar', route.id,
+        )} />
 
       <View style={styles.statusRow}>
         <StatusPill
