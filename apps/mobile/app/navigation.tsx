@@ -1,6 +1,6 @@
 import { metersAr } from '@baser/navigation';
 import { VoiceCommands } from '../src/components/VoiceCommands';
-import React, { useEffect, useState } from 'react';
+import React, { useEffect } from 'react';
 import { Platform, StyleSheet, View } from 'react-native';
 import { AppText as Text } from '../src/components/Typography';
 import { useRouter } from 'expo-router';
@@ -8,7 +8,7 @@ import { useNavigationStore } from '../src/store/useNavigationStore';
 import NavigationService from '../src/services/NavigationService';
 import VoiceService from '../src/services/VoiceService';
 import HapticsService from '../src/services/HapticsService';
-import * as Location from 'expo-location';
+import { useJourneyMonitor, pilotEnabled } from '../src/services/useJourneyMonitor';
 import MapWrapper from '../src/components/MapWrapper';
 import {
   getInterfaceTheme,
@@ -47,32 +47,25 @@ export default function NavigationScreen() {
     isHighContrast,
     isCheckingRoute,
     routeError,
+    pauseForLocation,
   } = useNavigationStore();
 
   const theme = getInterfaceTheme(isHighContrast);
-  const [location, setLocation] = useState<Location.LocationObject | null>(null);
-  const [mapError, setMapError] = useState<string>('');
-
-  useEffect(() => {
-    if (!isGuiding || Platform.OS === 'web') return;
-    let active = true;
-    let subscription: Location.LocationSubscription | undefined;
-    setMapError('');
-    const track = async () => {
-      const { status } = await Location.requestForegroundPermissionsAsync();
-      if (!active) return;
-      if (status !== 'granted') {
-        setMapError(language === 'ar' ? 'صلاحية الموقع مطلوبة لعرض موضعك.' : 'Location permission is needed to show your position.');
-        return;
-      }
-      subscription = await Location.watchPositionAsync({
-        accuracy: Location.Accuracy.High, timeInterval: 2000, distanceInterval: 1,
-      }, position => { if (active) setLocation(position); });
-      if (!active) subscription.remove();
-    };
-    track().catch(() => { if (active) setMapError(language === 'ar' ? 'تعذر تحديد موقعك الحالي.' : 'Could not locate your position.'); });
-    return () => { active = false; subscription?.remove(); };
-  }, [isGuiding, language]);
+  const { location, mapError, status, automatic, setAutomatic } = useJourneyMonitor();
+  const ar = language === 'ar';
+  const report = () => {
+    VoiceService.stop();
+    router.push({ pathname: '/report', params: { journey: '1' } });
+  };
+  const restart = () => {
+    VoiceService.stop();
+    stopNavigation();
+    if (activeNetwork) {
+      router.replace({ pathname: '/campus', params: { networkId: activeNetwork.id, buildingId: activeNetwork.buildingId ?? '', roomId: activeNetwork.indoorDestination ?? '' } });
+    } else if (destinationPoint) {
+      router.replace({ pathname: '/qr-scanner', params: { destinationId: destinationPoint.id } });
+    }
+  };
 
   useEffect(() => {
     if (!isGuiding && !routeError && !activeRoute) {
@@ -103,18 +96,36 @@ export default function NavigationScreen() {
   if (!isGuiding || !activeRoute || routeSteps.length === 0 || !destinationPoint) {
     const arrived = !isGuiding && !routeError && destinationPoint && activeRoute && routeSteps.length > 0 && currentStepIndex === routeSteps.length - 1;
     return (
-      <View style={[styles.centerContainer, { backgroundColor: theme.background }]}>
+      <ScreenShell highContrast={isHighContrast}>
         <Text style={[styles.errorText, { color: theme.text }]}>
           {arrived ? (language === 'ar' ? `وصلت إلى ${destinationPoint.name_ar}.` : `You have arrived at ${destinationPoint.name_en}.`)
             : routeError || (language === 'ar' ? 'لا توجد رحلة نشطة حاليًا.' : 'No active navigation session.')}
         </Text>
+        {arrived && activeNetwork && <PrimaryButton theme={theme}
+          title={ar ? 'تابع داخل المبنى عبر QR' : 'Continue indoors with QR'}
+          accessibilityLabel={ar ? 'امسح رمز المدخل لاختيار وجهتك الداخلية' : 'Scan the entrance tag to choose an indoor destination'}
+          onPress={() => {
+            stopNavigation();
+            router.replace({ pathname: '/qr-scanner', params: {
+              expectedEntry: activeNetwork.indoorEntry ?? '', destinationId: activeNetwork.indoorDestination ?? '',
+            } });
+          }} />}
+        {!!routeError && <>
+          <PrimaryButton theme={theme}
+            title={activeNetwork ? (ar ? 'حدّد موقعك وأعد حساب المسار' : 'Select position and replan') : (ar ? 'أعد تحديد موقعك عبر QR' : 'Rescan location tag')}
+            accessibilityLabel={ar ? 'إعادة حساب المسار من موقع مؤكد' : 'Replan from a confirmed location'} onPress={restart} />
+          <PrimaryButton theme={theme} variant="danger" title={ar ? 'طلب مساعدة' : 'Request help'}
+            accessibilityLabel={ar ? 'طلب مساعدة' : 'Request help'} onPress={handleSOS} />
+          <PrimaryButton theme={theme} variant="secondary" title={ar ? 'الإبلاغ عن عائق' : 'Report obstacle'}
+            accessibilityLabel={ar ? 'الإبلاغ عن عائق' : 'Report obstacle'} onPress={report} />
+        </>}
         <PrimaryButton
           theme={theme}
           title={language === 'ar' ? 'العودة إلى الرئيسية' : 'Return home'}
           onPress={() => { stopNavigation(); router.replace('/home'); }}
           accessibilityLabel={language === 'ar' ? 'العودة إلى الرئيسية' : 'Return home'}
         />
-      </View>
+      </ScreenShell>
     );
   }
 
@@ -148,7 +159,10 @@ export default function NavigationScreen() {
         </Text>
       </View>
 
-      <VoiceCommands screen="navigation" repeat={handleRepeat} stop={handleCancel} help={handleSOS}
+      <VoiceCommands screen="navigation" lost={pauseForLocation} report={report}
+        stairs={() => activeRoute.has_stairs || routeSteps.some(step => step.direction.startsWith('stairs_'))
+          ? (ar ? 'يتضمن هذا المسار درجًا.' : 'This route includes stairs.')
+          : (ar ? 'لا يظهر درج في بيانات هذا المسار.' : 'No stairs are recorded for this route.')} repeat={handleRepeat} stop={handleCancel} help={handleSOS}
         remaining={() => {
           const steps = routeSteps.slice(currentStepIndex);
           const distance = Math.round(steps.reduce((total, step) => total + step.distance_meters, 0));
@@ -160,6 +174,17 @@ export default function NavigationScreen() {
             : `About ${distance} ${distance === 1 ? 'meter' : 'meters'} from the start of this step to the destination.`;
         }} />
 
+      {activeNetwork && Platform.OS !== 'web' && <>
+        <Text style={[styles.stepCounter, { color: status==='uncertain' ? theme.warning : theme.text, marginBottom: 12 }]}>
+          {status === 'uncertain' ? (ar ? 'دقة الموقع غير كافية. تحقّق يدويًا.' : 'Location uncertain. Check manually.')
+            : status === 'tracking' ? (ar ? 'متابعة الموقع أثناء المشي' : 'Tracking position')
+            : (ar ? 'قد تكون قريبًا من نهاية الخطوة. تحقّق من موقعك.' : 'You may be near the end of the step. Check your position.')}
+        </Text>
+        {pilotEnabled && <PrimaryButton theme={theme} variant="secondary" disabled={isCheckingRoute}
+          title={automatic ? (ar ? 'العودة للتقدّم اليدوي' : 'Use manual steps') : (ar ? 'تجربة التقدّم التلقائي مع مرافق' : 'Test automatic steps with a companion')}
+          accessibilityLabel={automatic ? (ar ? 'إيقاف التقدم التلقائي' : 'Disable automatic steps') : (ar ? 'تفعيل التقدم التجريبي مع مرافق' : 'Test automatic steps with a companion')}
+          onPress={() => setAutomatic(!automatic)} />}
+      </>}
       <View style={styles.metricsRow}>
         <MetricCard
           theme={theme}
@@ -231,6 +256,10 @@ export default function NavigationScreen() {
         accessibilityLabel={language === 'ar' ? 'طلب مساعدة طارئة' : 'Request emergency help'}
       />
 
+      <PrimaryButton theme={theme} variant="secondary" title={ar ? 'ضعت، أعد تحديد موقعي' : 'I am lost'}
+        accessibilityLabel={ar ? 'توقيف الإرشاد للتحقق من موقعي' : 'Pause to confirm my position'} onPress={pauseForLocation} />
+      <PrimaryButton theme={theme} variant="secondary" title={ar ? 'الإبلاغ عن عائق' : 'Report obstacle'}
+        accessibilityLabel={ar ? 'الإبلاغ عن عائق' : 'Report obstacle'} onPress={report} />
       <PrimaryButton
         theme={theme}
         title={language === 'ar' ? 'إلغاء الرحلة' : 'Stop navigation'}
@@ -243,12 +272,6 @@ export default function NavigationScreen() {
 }
 
 const styles = StyleSheet.create({
-  centerContainer: {
-    flex: 1,
-    justifyContent: 'center',
-    alignItems: 'center',
-    padding: 24,
-  },
   errorText: {
     fontSize: 18,
     lineHeight: 26,

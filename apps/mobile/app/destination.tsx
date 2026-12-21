@@ -18,10 +18,11 @@ import {
   surfaceStyle,
 } from '../src/components/BlindInterface';
 
-type CategoryFilter = 'all' | 'building' | 'restroom' | 'elevator' | 'ramp' | 'services';
+type CategoryFilter = 'favorites' | 'all' | 'building' | 'restroom' | 'elevator' | 'ramp' | 'services';
 
 const categories: Array<{ key: CategoryFilter; ar: string; en: string }> = [
   { key: 'all', ar: 'الكل', en: 'All' },
+  { key: 'favorites', ar: 'المفضلة', en: 'Favorites' },
   { key: 'building', ar: 'داخل المباني', en: 'In buildings' },
   { key: 'elevator', ar: 'المصاعد', en: 'Elevators' },
   { key: 'restroom', ar: 'دورات المياه', en: 'Restrooms' },
@@ -42,7 +43,7 @@ export default function DestinationScreen() {
   const router = useRouter();
   const params = useLocalSearchParams();
   const startPointId = params.startPointId as string | undefined;
-  const { language, isHighContrast } = useNavigationStore();
+  const { language, isHighContrast, favorites, toggleFavorite } = useNavigationStore();
   const theme = getInterfaceTheme(isHighContrast);
 
   const [searchQuery, setSearchQuery] = useState(() => useNavigationStore.getState().pendingDestination);
@@ -90,6 +91,7 @@ export default function DestinationScreen() {
     return points.filter(point => {
       const categoryMatch =
         selectedCategory === 'all' ||
+        (selectedCategory === 'favorites' && favorites.includes(point.id)) ||
         (selectedCategory === 'building' && Boolean(point.building_id)) ||
         (selectedCategory === 'restroom' && point.type === 'restroom') ||
         (selectedCategory === 'elevator' && point.type === 'elevator') ||
@@ -106,7 +108,7 @@ export default function DestinationScreen() {
 
       return categoryMatch && (query === '' || searchable.includes(query));
     });
-  }, [points, searchQuery, selectedCategory]);
+  }, [points, searchQuery, selectedCategory, favorites]);
 
   const countText = resultCount(filteredPoints.length, language);
   const announceResultCount = () => {
@@ -252,8 +254,9 @@ export default function DestinationScreen() {
           keyExtractor={item => item.id}
           contentContainerStyle={[styles.listContainer, { backgroundColor: theme.background }]}
           renderItem={({ item }) => (
+            <View style={[styles.pointItem, surfaceStyle(theme)]}>
             <TouchableOpacity
-              style={[styles.pointItem, surfaceStyle(theme)]}
+              style={{flex: 1, flexDirection: 'row', alignItems: 'center'}}
               onPress={() => handleSelectPoint(item)}
               accessible={true}
               accessibilityRole="button"
@@ -275,6 +278,24 @@ export default function DestinationScreen() {
                 </Text>
               </View>
             </TouchableOpacity>
+            <TouchableOpacity accessibilityRole="button" accessibilityState={{selected: favorites.includes(item.id)}}
+              accessibilityLabel={language === 'ar'
+                ? (favorites.includes(item.id) ? 'إزالة من المفضلة، ' : 'إضافة للمفضلة، ') + item.name_ar
+                : (favorites.includes(item.id) ? 'Remove from favorites, ' : 'Add to favorites, ') + item.name_en}
+              style={{minWidth: 48, minHeight: 48, alignItems: 'center', justifyContent: 'center'}}
+              onPress={() => {
+                const remove = favorites.includes(item.id);
+                if (favorites.length >= 24 && !remove) {
+                  void VoiceService.speak(language === 'ar' ? 'المفضلة ممتلئة. أزل وجهة أولًا.' : 'Favorites full. Remove a destination first.', language);
+                  return;
+                }
+                toggleFavorite(item.id);
+                void VoiceService.speak(language === 'ar' ? (remove ? 'أُزيلت من المفضلة.' : 'أُضيفت للمفضلة.')
+                  : (remove ? 'Removed from favorites.' : 'Added to favorites.'), language);
+              }}>
+              <Text style={{color: theme.accent, fontSize: 32}}>{favorites.includes(item.id) ? '★' : '☆'}</Text>
+            </TouchableOpacity>
+            </View>
           )}
           ListEmptyComponent={
             <StatePanel
@@ -287,7 +308,9 @@ export default function DestinationScreen() {
                   : (language === 'ar' ? 'لا توجد وجهات متاحة الآن' : 'No destinations are available')
               }
               description={
-                searchQuery || selectedCategory !== 'all'
+                selectedCategory === 'favorites' && !searchQuery
+                  ? (language === 'ar' ? 'اضغط على النجمة بجانب الوجهة لإضافتها إلى المفضلة.' : 'Use the star beside a destination to save it here.')
+                  : searchQuery || selectedCategory !== 'all'
                   ? (language === 'ar' ? 'غيّر عبارة البحث أو اعرض جميع التصنيفات.' : 'Change the search phrase or show every category.')
                   : (language === 'ar' ? 'حدّث قائمة الوجهات أو امسح رمز الموقع لتحديد نقطة البداية.' : 'Refresh campus data or use a QR tag to set your position.')
               }

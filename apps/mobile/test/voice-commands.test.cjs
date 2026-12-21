@@ -94,3 +94,14 @@ test('Cancellation, timeout and denial prevent late emergency confirmations', ()
   }
   assert.equal(service('voice-input').supportsVoiceInput(), false);
 });
+
+test('dialect and recovery utterances never confirm or submit a request', () => {
+  for (const [text, kind] of [['أحس إني ضعت','lost'],['أنا تايه','lost'],['بلّغ عن عائق','report'],
+    ['فيه درج بالطريق؟','stairs'],['I am lost','lost'],['Report an obstacle','report'],['Are there stairs?','stairs']]) {
+    assert.equal(parseCommand(text,'navigation').kind,kind);
+    assert.equal(parseCommand(text,'emergency').kind,'unknown');
+  }
+  assert.equal(parseCommand('لا تبلغ عن عائق','navigation').kind,'unknown');
+  assert.equal(parseCommand('أبغى أروح المكتبة','home').query,'المكتبة');
+  assert.equal(parseCommand('عايز أروح المكتبة','home').query,'المكتبة');
+});

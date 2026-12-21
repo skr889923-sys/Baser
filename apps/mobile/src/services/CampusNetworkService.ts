@@ -34,7 +34,10 @@ class CampusNetworkService {
   async checkActive(reference: NetworkPlan['network']): Promise<void> {
     const network = await this.get(reference.id);
     if (network.revision !== reference.revision) throw new Error('تغيرت بيانات الشبكة أثناء الرحلة. توقف وأعد حساب المسار.');
-    if (!reference.edgeIds.every(id => network.edges.features.some(e => e.properties.id === id && e.properties.status === 'active'))) {
+    const openNodes = new Set(network.nodes.features.filter(n => n.properties.status === 'active').map(n => n.properties.id));
+    const available = new Set(network.edges.features.filter(({ properties: edge }) =>
+      edge.status === 'active' && openNodes.has(edge.from) && openNodes.has(edge.to)).map(e => e.properties.id));
+    if (!reference.edgeIds.every(id => available.has(id))) {
       throw new Error('أصبح أحد مقاطع المسار غير متاح. توقف وأعد حساب المسار.');
     }
   }

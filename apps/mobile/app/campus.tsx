@@ -2,9 +2,11 @@ import { metersAr } from '@baser/navigation';
 import React, { useEffect, useRef, useState } from 'react';
 import { View, TouchableOpacity } from 'react-native';
 import { AppText as Text } from '../src/components/Typography';
-import { useRouter } from 'expo-router';
+import { useLocalSearchParams, useRouter } from 'expo-router';
 import type { CampusNetwork, NetworkPlan } from '@baser/navigation';
-import type { RouteType } from '@baser/types';
+import type { NavigationPoint, RouteType } from '@baser/types';
+import SupabaseService from '../src/services/SupabaseService';
+import NavigationService from '../src/services/NavigationService';
 import CampusNetworkService from '../src/services/CampusNetworkService';
 import VoiceService from '../src/services/VoiceService';
 import MapWrapper from '../src/components/MapWrapper';
@@ -13,6 +15,7 @@ import { ScreenShell, PrimaryButton, getInterfaceTheme } from '../src/components
 
 export default function CampusScreen() {
   const router = useRouter();
+  const resume = useLocalSearchParams<{ networkId?: string; buildingId?: string; roomId?: string }>();
   const { language, isHighContrast, routeTypePreference, setRoutePreference, startNavigation } = useNavigationStore();
   const ar = language === 'ar', theme = getInterfaceTheme(isHighContrast);
   const [networks, setNetworks] = useState<CampusNetwork[]>([]);
@@ -20,37 +23,88 @@ export default function CampusScreen() {
   const [start, setStart] = useState('');
   const [building, setBuilding] = useState('');
   const [plan, setPlan] = useState<NetworkPlan | null>(null);
+  const [rooms, setRooms] = useState<NavigationPoint[]>([]);
+  const [room, setRoom] = useState('');
+  const [indoorMessage, setIndoorMessage] = useState('');
   const [message, setMessage] = useState('');
   const [busy, setBusy] = useState(false);
   const epoch = useRef(0);
   const previousPreference = useRef(routeTypePreference);
   const network = networks.find(n => n.id === networkId);
   useEffect(() => () => { epoch.current++; }, []);
+  useEffect(() => {
+    let current = true;
+    setRooms([]); setRoom(''); setIndoorMessage('');
+    const entry = plan?.network.indoorEntry;
+    if (!entry) return;
+    const unavailable = ar ? 'تعذّر تحميل الوجهات الداخلية. يمكنك المتابعة إلى المدخل.' : 'Indoor destinations unavailable. You can still travel to the entrance.';
+    void SupabaseService.getNavigationPoints().then(points => {
+      if (!current) return;
+      const door = points.find(p => p.id === entry && p.type === 'entrance');
+      const choices = door?.building_id ? points.filter(p => p.building_id === door.building_id && p.id !== entry && !p.is_hazard) : [];
+      setRooms(choices);
+      if (resume.networkId === plan.network.id && resume.buildingId === plan.network.buildingId &&
+          choices.some(p => p.id === resume.roomId)) setRoom(resume.roomId!);
+      if (!choices.length) setIndoorMessage(unavailable);
+    }).catch(() => { if (current) setIndoorMessage(unavailable); });
+    return () => { current = false; };
+  }, [plan, ar, resume.networkId, resume.buildingId, resume.roomId]);
   const invalidate = () => { epoch.current++; setPlan(null); setMessage(''); setBusy(false); };
   const load = async () => {
     invalidate(); const version = epoch.current; setBusy(true);
     try {
       const data = await CampusNetworkService.list();
       if (epoch.current !== version) return;
-      setNetworks(data); setNetworkId(data[0]?.id ?? ''); setStart(''); setBuilding('');
+      const target = resume.networkId ? data.find(item => item.id === resume.networkId) : data[0];
+      const destination = target?.buildings.features.find(b => b.properties.id === resume.buildingId);
+      setNetworks(data); setNetworkId(target?.id ?? ''); setStart(''); setBuilding(destination?.properties.id ?? '');
+      if (resume.networkId && data.length) {
+        const prompt = destination
+          ? (ar ? 'احتفظنا بالوجهة. اختر نقطة تعرف أنك تقف عندها الآن.' : 'Destination retained. Choose a point you can confirm you are at.')
+          : (ar ? 'الوجهة السابقة غير متاحة. تحقّق من موقعك واختر وجهة متاحة.' : 'Previous destination unavailable. Confirm your position and choose an available destination.');
+        setMessage(prompt);
+        void VoiceService.speak(prompt, language);
+      }
       if (!data.length) setMessage(ar ? 'لا تتوفر حاليًا مسارات خارجية معتمدة للحرم الجامعي.' : 'No current field-verified network has been published.');
     } catch (e) { if (epoch.current === version) setMessage(ar && e instanceof Error ? e.message : 'Could not load campus networks.'); }
     finally { if (epoch.current === version) setBusy(false); }
   };
-  useEffect(() => { load(); }, [language]);
+  useEffect(() => { load(); }, [language, resume.networkId, resume.buildingId]);
   useEffect(() => { if (previousPreference.current !== routeTypePreference) { previousPreference.current = routeTypePreference; invalidate(); } }, [routeTypePreference]);
   const calculate = async (begin: boolean) => {
     if (!networkId || !start || !building || busy) return;
-    const version = ++epoch.current; setBusy(true); setMessage(''); setPlan(null);
+    const version = ++epoch.current; setBusy(true); setMessage(''); if (!begin) setPlan(null);
     try {
       const next = await CampusNetworkService.plan(networkId, start, { buildingId: building }, routeTypePreference);
       if (epoch.current !== version) return;
       if (!next) {
+        setPlan(null);
         const text = ar ? 'أنت عند الوجهة بالفعل أو لا يوجد مسار مناسب من نقطة البداية المحددة.' : 'No suitable path from this start, or you are already at the destination.';
         setMessage(text); VoiceService.speak(text); return;
       }
-      setPlan(next);
+      if (!begin) setPlan(next);
+      if (begin && (plan?.route.id !== next.route.id || plan.network.indoorEntry !== next.network.indoorEntry)) {
+        setPlan(next);
+        const changed = ar ? 'تغير المسار. راجع الخطوات الجديدة وأكّد البداية مجددًا.' : 'Route changed. Review the new steps and confirm again.';
+        setMessage(changed);
+        void VoiceService.speak(changed, language);
+        return;
+      }
       if (begin) {
+        if (room && next.network.indoorEntry) {
+          const points = await SupabaseService.getNavigationPoints();
+          const door = points.find(p => p.id === next.network.indoorEntry && p.type === 'entrance');
+          const destination = points.find(p => p.id === room && !p.is_hazard && p.building_id === door?.building_id);
+          const indoor = door?.building_id && destination && await NavigationService.findGuidance(door.id, room, routeTypePreference, points);
+          if (epoch.current !== version) return;
+          if (!indoor) {
+            const text = ar ? 'لا يوجد مسار داخلي متاح لهذه الوجهة. اختر وجهة أخرى أو اكتفِ بالمدخل.' : 'No indoor route available. Choose a different destination or the entrance only.';
+            setMessage(text); void VoiceService.speak(text, language); return;
+          }
+          await CampusNetworkService.checkActive(next.network);
+          if (epoch.current !== version) return;
+          next.network.indoorDestination = room;
+        }
         if (!startNavigation(next.route, next.steps, next.destination, next.network)) throw new Error('تعذر بدء الإرشاد لهذا المسار.');
         router.push('/navigation');
       } else {
@@ -58,12 +112,13 @@ export default function CampusScreen() {
       }
     } catch (e) {
       if (epoch.current !== version) return;
-      const text = ar && e instanceof Error ? e.message : 'Could not confirm route availability.';
+      setPlan(null);
+      const text = ar ? 'تعذّر التحقق من المسار. راجع الاتصال وحاول مجددًا.' : 'Could not confirm route availability.';
       setMessage(text); VoiceService.speak(text);
     } finally { if (epoch.current === version) setBusy(false); }
   };
-  const choice = (id: string, label: string, selected: boolean, action: () => void) => (
-    <TouchableOpacity key={id} onPress={() => { invalidate(); action(); }} disabled={busy}
+  const choice = (id: string, label: string, selected: boolean, action: () => void, affectsRoute = true) => (
+    <TouchableOpacity key={id} onPress={() => { if (affectsRoute) invalidate(); action(); }} disabled={busy}
       accessibilityRole="button" accessibilityLabel={label} accessibilityState={{ selected, disabled: busy }}
       style={{ padding: 18, marginVertical: 4, borderRadius: 16, borderWidth: 2, borderColor: selected ? theme.accent : theme.borderSoft, backgroundColor: theme.surface }}>
       <Text style={{ color: theme.text, fontSize: 18 }}>{selected ? '✓ ' : ''}{label}</Text>
@@ -95,6 +150,13 @@ export default function CampusScreen() {
         <MapWrapper location={null} destination={plan.destination} segments={plan.network.segments} />
       </View>
       {plan.steps.map(step => <Text key={step.id} style={{ color: theme.text, fontSize: 18, lineHeight: 28, marginBottom: 12 }}>{step.step_order}. {ar ? step.instruction_ar : step.instruction_en}</Text>)}
+      {indoorMessage ? <Text style={{color: theme.warning, fontSize: 17}}>{indoorMessage}</Text> : null}
+      {rooms.length > 0 && <>
+        {heading(ar ? 'وجهة داخلية اختيارية' : 'Optional indoor destination')}
+        <Text style={{color: theme.text, fontSize: 17}}>{ar ? 'عند الوصول، امسح رمز المدخل لتأكيد موقعك ومراجعة المسار الداخلي.' : 'Scan the entrance tag on arrival to confirm your position and review the indoor route.'}</Text>
+        {choice('entrance', ar ? 'المدخل فقط' : 'Entrance only', !room, () => { setRoom(''); setMessage(''); }, false)}
+        {rooms.map(p=>choice(p.id, ar ? p.name_ar : p.name_en, p.id === room, () => { setRoom(p.id); setMessage(''); }, false))}
+      </>}
       <PrimaryButton theme={theme} title={ar ? 'أنا عند نقطة البداية، ابدأ الإرشاد' : 'I am at the start — begin guidance'}
         accessibilityLabel={ar ? 'تأكيد موقعي عند البداية وبدء الإرشاد' : 'Confirm I am at the start and begin guidance'} disabled={busy} onPress={() => calculate(true)} />
     </View> : null}

@@ -5,12 +5,15 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import { Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useNavigationStore } from '../src/store/useNavigationStore';
+import { loadNavigationPreferences } from '../src/services/navigation-preferences';
 import { loadVoices } from '../src/services/voice-catalog';
 import VoiceService from '../src/services/VoiceService';
 import { getInterfaceTheme } from '../src/components/BlindInterface';
 
 export default function RootLayout() {
   const { language, isHighContrast, isMuted, toggleMute } = useNavigationStore();
+  const [ready, setReady] = React.useState(false);
+  useEffect(() => { void loadNavigationPreferences().then(() => setReady(true)); }, []);
   const fontsReady = useInterfaceFonts();
   const theme = getInterfaceTheme(isHighContrast);
 
@@ -75,6 +78,7 @@ export default function RootLayout() {
     }
   }, [language, theme.background]);
 
+  if (!ready) return null;
   return (
     <InterfaceFontsReady.Provider value={fontsReady}>
       <StatusBar style="light" />

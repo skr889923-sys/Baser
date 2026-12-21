@@ -1,11 +1,11 @@
 'use client';
 import { HelpField, HelpTip } from '@/components/AdminHelp';
 import dynamic from 'next/dynamic';
-import React, { useEffect, useMemo, useState } from 'react';
-import { CampusNetwork, CampusEdge, CampusNode, EdgeFeature, NetworkPath, NetworkValidationError, parseNetwork, findNetworkPath, traversalInstruction, metersAr } from '@baser/navigation';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { CampusNetwork, CampusEdge, CampusNode, EdgeFeature, NetworkPath, NetworkValidationError, parseNetwork, findNetworkPath } from '@baser/navigation';
 import type { RouteType } from '@baser/types';
 import { supabase } from '@/lib/supabase';
-import NetworkDiagram from '@/components/NetworkDiagram';
+import JourneySimulator from '@/components/JourneySimulator';
 import AdminRecordActions from '@/components/AdminRecordActions';
 
 const WalkwayEditor = dynamic(() => import('@/components/WalkwayEditor'), {
@@ -35,6 +35,8 @@ const surveyFieldHelp = {
 };
 
 export default function NetworksPage() {
+  const [entries, setEntries] = useState<{id: string; name_ar: string; building: {name_ar:string}}[]>([]);
+  const [entryError, setEntryError] = useState(false);
   const [records, setRecords] = useState<Snapshot[]>([]);
   const [network, setNetwork] = useState<CampusNetwork | null>(null);
   const [saved, setSaved] = useState<Snapshot | null>(null);
@@ -54,13 +56,40 @@ export default function NetworksPage() {
     if(error){setReadError('تعذر تحميل الشبكات المحفوظة. تأكد من تسجيل الدخول وتطبيق ترحيل قاعدة البيانات. يمكنك معاينة ملف محلي الآن.');return;}
     setReadError(''); setRecords(data ?? []);
   };
-  useEffect(()=>{load();},[]);
+  useEffect(()=>{
+    load();
+    supabase.from('navigation_points').select('id,name_ar,building:buildings!inner(name_ar,is_active)')
+      .eq('is_active', true).eq('type', 'entrance').eq('building.is_active', true).order('name_ar')
+      .returns<typeof entries>().then(({ data, error }) => {
+        setEntries(data ?? []);
+        setEntryError(!!error);
+      });
+  },[]);
   const choose = (n: CampusNetwork, record: Snapshot | null, edgeId = '') => {
     setEditorVersion(v => v + 1); setDrawing(false); setInitialEdge(edgeId);
     setNetwork(n);setSaved(record);setDirty(!record);setSelected(edgeId || n.edges.features[0].properties.id);
     setStart(n.nodes.features.find(f=>f.properties.type==='campus_gate')?.properties.id ?? n.nodes.features[0].properties.id);
     setBuilding(n.buildings.features[0].properties.id);setMessage('');
   };
+  const reviewed = useRef(false);
+  useEffect(() => {
+    if (reviewed.current || network || !records.length) return;
+    reviewed.current = true;
+    const params = new URLSearchParams(window.location.search);
+    const id = params.get('network'), edge = params.get('edge');
+    if (!id || !edge) return;
+    const record = records.find(r => r.id === id);
+    if (!record || String(record.revision) !== params.get('revision')) {
+      setMessage('تعذّر مطابقة إصدار الشبكة مع البلاغ. راجع الشبكة الحالية يدويًا.');
+      return;
+    }
+    try {
+      const document = parseNetwork(record.document);
+      if (!document.edges.features.some(e => e.properties.id === edge)) throw new Error();
+      choose(document, record, edge);
+      setMessage('حُدّد المقطع المذكور في البلاغ بسجل المسح. تحقّق منه ميدانيًا قبل تعديل حالته.');
+    } catch { setMessage('لم نعثر على المقطع في الشبكة. راجع البلاغ يدويًا.'); }
+  }, [network, records]);
   const importFile = async (file?: File) => {
     if(!file)return;
     try {
@@ -140,7 +169,6 @@ export default function NetworksPage() {
       <fieldset disabled={busy} className="grid gap-4 rounded-xl border bg-white p-4 md:grid-cols-2">{(['name_ar','name_en'] as const).map(key => <label key={key} className="text-sm font-bold">{key==='name_ar'?'اسم الشبكة بالعربية':'اسم الشبكة بالإنجليزية'}<input required className={inputClass} value={network[key]} onChange={event=>{setNetwork(current=>current?{...current,[key]:event.target.value}:current);setDirty(true);}}/></label>)}</fieldset>
       <WalkwayEditor key={editorVersion} initialEdge={initialEdge} network={network} busy={busy} published={!!saved?.is_published}
         onDirty={setDrawing} onSave={saveWalkway} />
-      {preview.errors.length===0?<NetworkDiagram network={network} path={preview.path} selected={selected} onSelect={setSelected}/>:null}
       <div className="grid gap-5 rounded-2xl border border-slate-200 bg-white p-5 md:grid-cols-3">
         <HelpField className="font-bold" label="بداية المعاينة" help="اختر النقطة التي تريد تجربة الرحلة منها. يتغير المسار المعروض عند تغيير نقطة البداية.">
               <select className={inputClass} value={start} onChange={e=>setStart(e.target.value)}>{network.nodes.features.map(n=><option key={n.properties.id} value={n.properties.id}>{n.properties.name_ar||n.properties.id}</option>)}</select></HelpField>
@@ -148,8 +176,9 @@ export default function NetworksPage() {
               <select className={inputClass} value={building} onChange={e=>setBuilding(e.target.value)}>{network.buildings.features.map(b=><option key={b.properties.id} value={b.properties.id}>{b.properties.name_ar}</option>)}</select></HelpField>
         <HelpField className="font-bold" label="احتياجات المسار" help="جرّب احتياجات المستخدم. خيار الكرسي يتطلب خصائص عبور مناسبة، وخيار التوجيه الصوتي يعتمد على التعليمات المسجلة. قارن النتيجة عند تغيير الاختيار.">
               <select className={inputClass} value={profile} onChange={e=>setProfile(e.target.value as RouteType)}><option value="wheelchair">كرسي متحرك</option><option value="safe_accessible">مهيّأ للكراسي المتحركة والإرشاد الصوتي</option><option value="blind_friendly">مناسب للمكفوفين وضعاف البصر</option><option value="fastest">الأقصر وقد يحتوي على سلالم</option></select></HelpField>
-        <div className="md:col-span-3" aria-live="polite">{preview.path?<><p className="font-bold text-teal-800">{metersAr(preview.path.distance_m)} · عدد المقاطع: {preview.path.legs.length} · المدخل: {preview.path.legs.at(-1)?.to.properties.name_ar ?? 'أنت عند الوجهة'}</p><ol className="mt-3 list-inside list-decimal space-y-2 text-slate-600">{preview.path.legs.map((leg,i)=><li key={i}>{traversalInstruction(leg,'ar')}</li>)}</ol></>:<p className="text-amber-800">لا يوجد مسار مطابق. راجع حالة الممرات والمداخل والقياسات؛ لا تُستخدم المسارات غير المتحققة كبديل.</p>}</div>
       </div>
+      {!preview.errors.length && <JourneySimulator network={network} path={preview.path}
+        start={start} building={building} profile={profile} onSelect={setSelected} />}
       <fieldset disabled={busy} className="space-y-5 rounded-2xl border border-slate-200 bg-white p-5">
         <h2 className="text-xl font-black">سجل المسح والإغلاق <HelpTip title="سجل المسح والإغلاق" text="اختر المكان أو الممر أولًا. سجّل ما عاينته وتاريخه، ثم حدّث الإتاحة عند حصول تغيير في الموقع." /></h2>
         <HelpField className="block font-bold" label="النقطة أو المقطع" help="النقطة مكان محدد مثل بوابة، والمقطع هو الممر الواصل بين نقطتين. اختر العنصر لتعديل قياساته وحالته.">
@@ -159,6 +188,16 @@ export default function NetworksPage() {
         </select></HelpField>
         {properties?<div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
           {!isEdge ? <>{field('اسم النقطة بالعربية','name_ar',(properties as CampusNode).name_ar)}{field('اسم النقطة بالإنجليزية','name_en',(properties as CampusNode).name_en)}</> : null}
+          {!isEdge && (properties as CampusNode).type === 'building_entrance' &&
+            <HelpField className="font-bold" label="مدخل المبنى الداخلي" help="اربط المدخل بنقطة داخلية تحمل ملصق QR بعد التأكد في الموقع من تطابق البابين. لا تربط نقطة واحدة بأكثر من مدخل.">
+              <select className={inputClass} disabled={entryError} value={(properties as CampusNode).indoor_point_id ?? ''}
+                onChange={e=>patch({ indoor_point_id: e.target.value || null })}>
+                <option value="">{entryError ? 'تعذّر تحميل المداخل' : 'دون ربط'}</option>
+                {(properties as CampusNode).indoor_point_id && !entries.some(e=>e.id===(properties as CampusNode).indoor_point_id) &&
+                  <option value={(properties as CampusNode).indoor_point_id!}>المدخل المرتبط غير متاح</option>}
+                {entries.map(entry=><option key={entry.id} value={entry.id}>{entry.building.name_ar} · {entry.name_ar}</option>)}
+              </select>
+            </HelpField>}
           <HelpField className="font-bold" label="حالة المسح" help="اختر «مرسوم من صورة» للمعلومات المستقاة من الخريطة، و«تمت المعاينة الميدانية» بعد زيارة الموقع وتسجيل المرجع والتاريخ.">
               <select className={inputClass} value={properties.survey_status} onChange={e=>patch({survey_status:e.target.value as CampusNode['survey_status']})}><option value="unknown">غير معروف</option><option value="imagery">مرسوم من صورة</option><option value="verified">تمت المعاينة الميدانية</option></select></HelpField>
           {field('مصدر المسح / رقم الاستمارة','survey_source',properties.survey_source)}

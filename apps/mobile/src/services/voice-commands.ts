@@ -2,7 +2,7 @@ import { searchText } from '@baser/navigation';
 
 export type VoiceContext = 'home' | 'destination' | 'navigation' | 'emergency';
 export type VoiceCommand =
-  | { kind: 'locate' | 'help' | 'confirm' | 'repeat' | 'remaining' | 'stop' | 'unknown' }
+  | { kind: 'lost' | 'report' | 'stairs' | 'locate' | 'help' | 'confirm' | 'repeat' | 'remaining' | 'stop' | 'unknown' }
   | { kind: 'search'; query: string };
 
 export function destinationText(value: string) {
@@ -26,11 +26,14 @@ export function parseCommand(input: string, screen: VoiceContext): VoiceCommand 
   if (/^(?:اين انا|وين انا|حدد موقعي|where am i|locate me)$/.test(text)) return { kind: 'locate' };
   if (/^(?:(?:اعد|كرر) (?:التعليمات|الارشادات|الخطوه)|repeat(?: the)? instructions)$/.test(text)) return { kind: 'repeat' };
   if (screen === 'navigation') {
+    if (/^(?:(?:انا |احس اني )?(?:ضعت|تايه|توهت)|i(?: am|'m) lost)$/.test(text)) return { kind: 'lost' };
+    if (/^(?:بلغ عن عايق|ابلغ عن عايق|بلغ عن عائق|ابلغ عن عائق|report (?:an )?obstacle)$/.test(text)) return { kind: 'report' };
+    if (/^(?:(?:هل )?(?:فيه|في|يوجد) (?:درج|سلالم)(?: بالطريق| في الطريق| في المسار)?|are there stairs)$/.test(text)) return { kind: 'stairs' };
     if (/^(?:كم (?:تبقي|باقي)(?: للوصول| علي الوصول)?|how far(?: is left| to go| to my destination)?|remaining distance)$/.test(text)) return { kind: 'remaining' };
     if (/^(?:(?:اوقف|انه|الغ) الرحله|(?:stop|cancel|end) (?:the trip|navigation))$/.test(text)) return { kind: 'stop' };
     return unknown;
   }
-  const prefix = text.match(/^(?:(?:اريد الذهاب|اذهب|خذني) الي|ابحث عن|ودي اروح|ابي اروح|go to|take me to|search for|i want to go to) /);
+  const prefix = text.match(/^(?:(?:اريد الذهاب|اذهب|خذني) الي|ابحث عن|(?:ودي|ابي|ابغي|عايز|عاوز) اروح|go to|take me to|search for|i want to go to) /);
   if (!prefix && screen !== 'destination') return unknown;
   const name = prefix ? raw.split(' ').slice(prefix[0].trim().split(' ').length).join(' ') : raw;
   const query = name.replace(/^the /i, '');

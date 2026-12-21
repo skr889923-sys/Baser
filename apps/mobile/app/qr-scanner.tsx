@@ -20,7 +20,7 @@ const cameraMessages: Record<CameraFailure, [string, string]> = {
   busy: ['تعذّر تشغيل الكاميرا. أغلق أي تطبيق يستخدمها ثم أعد المحاولة.', 'Could not use the camera. Close any other app using it and try again.'],
 };
 
-type ScanResult = { state: 'scanning' | 'lookingUp' | 'unknown' | 'offline' } | { state: 'found'; point: NavigationPoint };
+type ScanResult = { state: 'scanning' | 'lookingUp' | 'unknown' | 'offline' | 'mismatch' } | { state: 'found'; point: NavigationPoint };
 
 export default function QRScannerScreen() {
   const [focused, setFocused] = useState(false);
@@ -33,9 +33,10 @@ export default function QRScannerScreen() {
 
 function ScannerSession() {
   const router = useRouter();
-  const { destinationId } = useLocalSearchParams<{ destinationId?: string }>();
+  const { destinationId, expectedEntry } = useLocalSearchParams<{ destinationId?: string; expectedEntry?: string }>();
   const { language, isHighContrast } = useNavigationStore();
   const ar = language === 'ar';
+  const mismatch = ar ? 'الرمز لا يطابق المدخل المحدد. تحقّق من موقعك وأعد المسح.' : 'This tag does not match the selected entrance. Check your position and scan again.';
   const theme = getInterfaceTheme(isHighContrast);
   const [result, setResult] = useState<ScanResult>({ state: 'scanning' });
   const [choice, setChoice] = useState<CameraChoice>({});
@@ -93,6 +94,11 @@ function ScannerSession() {
         void VoiceService.speak(ar ? guidanceAr.unknownCode : 'Code read. It has no available location.', language, 'qr.unknown_code');
         return;
       }
+      if (expectedEntry && (point.id !== expectedEntry || point.type !== 'entrance' || !point.building_id)) {
+        setResult({ state: 'mismatch' });
+        void VoiceService.speak(mismatch, language);
+        return;
+      }
       setResult({ state: 'found', point });
       HapticsService.trigger('arrived');
       void SupabaseService.logQRScan(content).catch(() => {});
@@ -108,7 +114,7 @@ function ScannerSession() {
       setResult({ state: 'offline' });
       void VoiceService.speak(ar ? guidanceAr.scanError : 'Code read. Could not verify the location.', language, 'qr.scan_error');
     }
-  }, [ar, language]);
+  }, [ar, language, expectedEntry, mismatch]);
 
   function openCamera(next: CameraChoice) {
     setCamera(null);
@@ -216,11 +222,11 @@ function ScannerSession() {
         </> : <>
           <SignalGlyph label="QR" theme={theme} />
           <Text accessibilityRole="header" style={[styles.title, { color: theme.text }]}>
-            {result.state === 'unknown' ? (ar ? 'الرمز غير مرتبط بموقع متاح' : 'No location linked to this code')
+            {result.state === 'mismatch' ? mismatch : result.state === 'unknown' ? (ar ? 'الرمز غير مرتبط بموقع متاح' : 'No location linked to this code')
               : (ar ? 'تعذّر التحقق من الموقع' : 'Could not verify this location')}
           </Text>
           <Text style={[styles.intro, { color: theme.textMuted }]}>
-            {result.state === 'unknown' ? (ar ? 'امسح ملصقًا مسجّلًا في تطبيق بصيرة لتحديد نقطة البداية.' : 'Scan a registered Baseera tag to set your starting point.')
+            {result.state !== 'offline' ? (ar ? 'امسح ملصقًا مسجّلًا في تطبيق بصيرة لتحديد نقطة البداية.' : 'Scan a registered Baseera tag to set your starting point.')
               : (ar ? 'تمت قراءة الرمز. تحقّق من الاتصال ثم أعد المسح.' : 'The code was read. Check your connection and scan again.')}
           </Text>
           <PrimaryButton theme={theme} title={ar ? 'إعادة المسح' : 'Scan again'} accessibilityLabel={ar ? 'إعادة المسح' : 'Scan again'} onPress={reset} />

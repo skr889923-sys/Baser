@@ -35,15 +35,9 @@ export function edgeCost(e: CampusEdge, profile: RouteType): number | null {
   return cost;
 }
 
-/** Dijkstra: costs may be below physical distance, so no distance heuristic is used. */
-export function findNetworkPath(input: unknown, startId: string, destination: Destination, profile: RouteType, options: RoutingOptions = {}): NetworkPath | null {
-  const network = parseNetwork(input, { live: !options.simulation, now: options.now });
-  if (network.fixture && !options.simulation) return null;
+function routingGraph(network: CampusNetwork, profile: RouteType, options: RoutingOptions) {
   const nodes = new Map(network.nodes.features.map(n => [n.properties.id, n]));
-  const goals = new Set('nodeId' in destination ? [destination.nodeId] :
-    network.buildings.features.find(b => b.properties.id === destination.buildingId)?.properties.entrance_nodes ?? []);
   const usable = (id: string) => { const n = nodes.get(id); return n && nodeUsable(n.properties, profile, network, options); };
-  if (!usable(startId) || !Array.from(goals).some(usable)) return null;
   const adj = new Map<string, { to: string; edge: EdgeFeature; forward: boolean; cost: number }[]>();
   const add = (from: string, to: string, edge: EdgeFeature, forward: boolean, cost: number) => {
     const arcs = adj.get(from) ?? []; arcs.push({ to, edge, forward, cost }); adj.set(from, arcs);
@@ -56,6 +50,34 @@ export function findNetworkPath(input: unknown, startId: string, destination: De
     add(e.from, e.to, edge, true, cost);
     if (!e.oneway) add(e.to, e.from, edge, false, cost);
   }
+  return { nodes, usable, adj };
+}
+
+/** Directed reachability for one profile, including one-way paths, from the preview start. */
+export function previewCoverage(network: CampusNetwork, start: string, profile: RouteType) {
+  const { usable, adj } = routingGraph(network, profile, { simulation: true });
+  const reachable = new Set<string>();
+  if (usable(start)) reachable.add(start);
+  const queue = Array.from(reachable);
+  while (queue.length) {
+    for (const arc of adj.get(queue.pop()!) ?? []) {
+      if (reachable.has(arc.to)) continue;
+      reachable.add(arc.to);
+      queue.push(arc.to);
+    }
+  }
+  return network.buildings.features.filter(b => !b.properties.entrance_nodes.some(id => reachable.has(id)))
+    .map(b => b.properties);
+}
+
+/** Dijkstra: costs may be below physical distance, so no distance heuristic is used. */
+export function findNetworkPath(input: unknown, startId: string, destination: Destination, profile: RouteType, options: RoutingOptions = {}): NetworkPath | null {
+  const network = parseNetwork(input, { live: !options.simulation, now: options.now });
+  if (network.fixture && !options.simulation) return null;
+  const { nodes, usable, adj } = routingGraph(network, profile, options);
+  const goals = new Set('nodeId' in destination ? [destination.nodeId] :
+    network.buildings.features.find(b => b.properties.id === destination.buildingId)?.properties.entrance_nodes ?? []);
+  if (!usable(startId) || !Array.from(goals).some(usable)) return null;
   const costs = new Map<string, number>([[startId, 0]]), pending = new Set([startId]);
   const previous = new Map<string, Traversal>();
   while (pending.size) {

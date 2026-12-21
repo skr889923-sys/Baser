@@ -7,7 +7,7 @@ export interface NetworkPlan {
   route: Route;
   steps: RouteStep[];
   destination: NavigationPoint;
-  network: { id: string; revision: number; edgeIds: string[]; segments: Position[][] };
+  network: { indoorEntry?: string; indoorDestination?: string; buildingId: string | null; id: string; revision: number; edgeIds: string[]; segments: Position[][] };
 }
 export function networkPoint(network: CampusNetwork, node: NodeFeature): NavigationPoint {
   const p = node.properties;
@@ -45,7 +45,9 @@ export function toNavigationPlan(network: CampusNetwork, path: NetworkPath): Net
     direction: 'straight', haptic_pattern: leg.edge.properties.steps! > 0 || leg.edge.properties.hazards_ar.length ? 'warning' : 'continue',
     warning_level: leg.edge.properties.steps! > 0 || leg.edge.properties.hazards_ar.length ? 'caution' : 'none', created_at: '',
   }));
-  return { route, steps, destination: networkPoint(network, path.legs[path.legs.length - 1].to),
-    network: { id: network.id, revision: network.revision, edgeIds: path.legs.map(l => l.edge.properties.id),
+  const entrance = path.legs[path.legs.length - 1].to;
+  return { route, steps, destination: networkPoint(network, entrance),
+    network: { indoorEntry: entrance.properties.indoor_point_id ?? undefined, buildingId: entrance.properties.building_id,
+      id: network.id, revision: network.revision, edgeIds: path.legs.map(l => l.edge.properties.id),
       segments: path.legs.map(traversalCoordinates) } };
 }

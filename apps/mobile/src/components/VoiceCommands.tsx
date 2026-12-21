@@ -13,12 +13,12 @@ type Props =
   | { screen: 'home' }
   | { screen: 'destination'; search: (query: string) => void }
   | { screen: 'emergency'; confirm: () => void }
-  | { screen: 'navigation'; repeat: () => void; stop: () => void; remaining: () => string; help: () => void };
+  | { screen: 'navigation'; lost: () => void; report: () => void; stairs: () => string; repeat: () => void; stop: () => void; remaining: () => string; help: () => void };
 
 const hints: Record<VoiceContext, [string, string]> = {
   home: ['قل «أين أنا؟» أو «أريد الذهاب إلى المكتبة» أو «أحتاج إلى مساعدة».', 'Say “Where am I?”, “Go to the library” or “I need help”.'],
   destination: ['قل اسم الوجهة للبحث عنها.', 'Say a destination name to search.'],
-  navigation: ['قل «أعد التعليمات» أو «كم تبقى للوصول؟» أو «أوقف الرحلة» أو «أحتاج إلى مساعدة».', 'Say “Repeat instructions”, “How far?”, “Stop navigation” or “I need help”.'],
+  navigation: ['قل «ضعت» أو «بلّغ عن عائق» أو «فيه درج بالطريق؟» أو «أعد التعليمات» أو «كم تبقى للوصول؟» أو «أوقف الرحلة» أو «أحتاج إلى مساعدة».', 'Say “I am lost”, “Report obstacle”, “Are there stairs?”, “Repeat instructions”, “How far?”, “Stop navigation” or “I need help”.'],
   emergency: ['للإرسال، اضغط زر الميكروفون ثم قل «أكّد طلب المساعدة».', 'To send, press the microphone and say “Confirm help request”.'],
 };
 
@@ -79,6 +79,9 @@ export function VoiceCommands(props: Props) {
           useNavigationStore.setState({ pendingDestination: command.query });
           return router.push('/destination');
         case 'confirm': if (actions.screen === 'emergency') return actions.confirm(); break;
+        case 'lost': if (actions.screen === 'navigation') return actions.lost(); break;
+        case 'report': if (actions.screen === 'navigation') return actions.report(); break;
+        case 'stairs': if (actions.screen === 'navigation') return announce(actions.stairs()); break;
         case 'remaining': if (actions.screen === 'navigation') return announce(actions.remaining()); break;
         case 'stop': if (actions.screen === 'navigation') return actions.stop(); break;
       }

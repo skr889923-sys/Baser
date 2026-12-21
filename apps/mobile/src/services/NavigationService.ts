@@ -1,4 +1,4 @@
-import { NavigationPoint, RouteStep, RouteType } from '@baser/types';
+import { NavigationPoint, Route, RouteStep, RouteType } from '@baser/types';
 import SupabaseService from './SupabaseService';
 import VoiceService from './VoiceService';
 import HapticsService from './HapticsService';
@@ -21,29 +21,19 @@ class NavigationService {
     return R * c; // Distance in meters
   }
 
-  // Cross-Track Error (distance from point to a line segment) in meters
-  public getCrossTrackDistance(
-    userLat: number, userLon: number,
-    startLat: number, startLon: number,
-    endLat: number, endLon: number
-  ): number {
-    const R = 6371e3;
-    const d13 = this.getDistance(startLat, startLon, userLat, userLon) / R;
-    const theta13 = this.getBearing(startLat, startLon, userLat, userLon);
-    const theta12 = this.getBearing(startLat, startLon, endLat, endLon);
-    const dxt = Math.asin(Math.sin(d13) * Math.sin(theta13 - theta12));
-    return Math.abs(dxt * R);
-  }
-
-  public getBearing(lat1: number, lon1: number, lat2: number, lon2: number): number {
-    const phi1 = lat1 * Math.PI / 180;
-    const phi2 = lat2 * Math.PI / 180;
-    const lambda1 = lon1 * Math.PI / 180;
-    const lambda2 = lon2 * Math.PI / 180;
-    const y = Math.sin(lambda2 - lambda1) * Math.cos(phi2);
-    const x = Math.cos(phi1) * Math.sin(phi2) -
-              Math.sin(phi1) * Math.cos(phi2) * Math.cos(lambda2 - lambda1);
-    return Math.atan2(y, x);
+  public async checkIndoor(route: Route, steps: RouteStep[], preference: RouteType) {
+    const [routes, fresh, points] = await Promise.all([
+      SupabaseService.getRoutes(route.start_point_id, route.end_point_id),
+      SupabaseService.getRouteSteps(route.id),
+      SupabaseService.getNavigationPoints(),
+    ]);
+    const current = routes.find(candidate => candidate.id === route.id);
+    const active = new Set(points.map(point => point.id));
+    if (!current || !canStartNavigation(current, fresh, preference) || fresh.length !== steps.length ||
+        !fresh.every((step, i) => active.has(step.from_point_id) && active.has(step.to_point_id) &&
+          (Object.keys(steps[i]) as (keyof RouteStep)[]).every(key => steps[i][key] === step[key]))) {
+      throw new Error('تغيّر المسار الداخلي. توقّف وامسح رمز الموقع لإعادة حساب المسار.');
+    }
   }
 
   // Find the nearest navigation point based on GPS coordinates

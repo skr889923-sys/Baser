@@ -1,5 +1,9 @@
 'use client';
 
+import Link from 'next/link';
+import { readSegmentReference } from '@baser/navigation';
+import { useAdminRole } from '@/components/AdminRoleContext';
+import { canAccessPage } from '@/lib/admin-access';
 import { HelpTip } from '@/components/AdminHelp';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { saveRequestStatus } from '@/lib/request-status';
@@ -29,6 +33,13 @@ function reportTitle(report: Report) {
   const { title, report_type: type } = report;
   if (!title || title === `بلاغ عائق: ${type}` || title === `Obstacle report: ${type}`) return reportTypeLabel[type];
   return title;
+}
+
+function SegmentLink({ description }: { description: string }) {
+  const { role } = useAdminRole();
+  const reference = readSegmentReference(description);
+  if (!reference || !canAccessPage(role, '/networks')) return null;
+  return <Link className="font-bold text-teal-800 underline" href={{pathname:'/networks',query:reference}}>مراجعة المقطع المذكور في البلاغ</Link>;
 }
 
 export default function ReportsPage() {
@@ -148,6 +159,7 @@ export default function ReportsPage() {
                 </div>
                 <h4 className="text-lg font-bold text-slate-800">{reportTitle(report)}</h4>
                 <p className="text-sm text-slate-600 leading-6">{report.description}</p>
+                <SegmentLink description={report.description ?? ''} />
                 <div className="text-xs text-slate-500 font-semibold flex items-center gap-2">
                   <span>موقع البلاغ:</span>
                   <span className="text-slate-700 font-bold">{getReportLocation(report)}</span>

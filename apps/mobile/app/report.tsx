@@ -1,8 +1,8 @@
-import { guidanceAr } from '@baser/navigation';
+import { guidanceAr, segmentReference } from '@baser/navigation';
 import React, { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, StyleSheet, TextInput, View } from 'react-native';
 import { AppText as Text } from '../src/components/Typography';
-import { useRouter } from 'expo-router';
+import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useNavigationStore } from '../src/store/useNavigationStore';
 import RequestService from '../src/services/RequestService';
 import { requestErrorMessage } from '../src/services/request-client';
@@ -63,11 +63,18 @@ const reportStatusLabels: Partial<Record<RequestReceipt['status'], { ar: string;
 
 export default function ReportScreen() {
   const router = useRouter();
-  const { language, isHighContrast } = useNavigationStore();
+  const { journey } = useLocalSearchParams<{ journey?: string }>();
+  const { language, isHighContrast, activeNetwork, activeRoute, currentStepIndex } = useNavigationStore();
+  const [reference] = useState(() => {
+    if (!journey || !activeRoute) return '';
+    const marker = activeNetwork ? segmentReference(activeNetwork, currentStepIndex) : '';
+    const label = language === 'ar' ? 'المسار المعروض' : 'Displayed route';
+    return [marker, `${label} · ${language === 'ar' ? activeRoute.name_ar : activeRoute.name_en} · ${currentStepIndex + 1}`].filter(Boolean).join('\n').slice(0,1900) + '\n';
+  });
   const theme = getInterfaceTheme(isHighContrast);
 
   const [reportType, setReportType] = useState<ReportType>('obstacle');
-  const [description, setDescription] = useState('');
+  const [description, setDescription] = useState(reference);
   const [loading, setLoading] = useState(true);
   const [receipt, setReceipt] = useState<RequestReceipt | null>(null);
   const [error, setError] = useState('');
@@ -125,7 +132,7 @@ export default function ReportScreen() {
     locked.current = true; setLoading(true); setError('');
     try {
       await RequestService.newRequest('report');
-      if (mounted.current) { setReceipt(null); setDescription(''); }
+      if (mounted.current) { setReceipt(null); setDescription(reference); }
     } catch (cause) { if (mounted.current) setError(requestErrorMessage(cause, language)); }
     finally { locked.current = false; if (mounted.current) setLoading(false); }
   };
@@ -157,6 +164,8 @@ export default function ReportScreen() {
       {error ? <Text accessibilityRole="alert" style={{ color: theme.danger }}>{error}</Text> : null}
       <PrimaryButton theme={theme} title={language === 'ar' ? 'تحديث حالة البلاغ' : 'Refresh report status'} accessibilityLabel={language === 'ar' ? 'تحديث حالة البلاغ' : 'Refresh report status'} onPress={refreshReceipt} disabled={loading} variant="secondary" />
       <PrimaryButton theme={theme} title={language === 'ar' ? 'بلاغ آخر' : 'Another report'} accessibilityLabel={language === 'ar' ? 'إنشاء بلاغ آخر' : 'Create another report'} onPress={startNewReport} disabled={loading} />
+      {journey && router.canGoBack() && <PrimaryButton theme={theme} title={language === 'ar' ? 'العودة للرحلة' : 'Back to trip'}
+        accessibilityLabel={language === 'ar' ? 'العودة للرحلة' : 'Back to trip'} onPress={() => router.back()} />}
       <PrimaryButton theme={theme} title={language === 'ar' ? 'العودة إلى الرئيسية' : 'Return home'} accessibilityLabel={language === 'ar' ? 'العودة إلى الرئيسية' : 'Return home'} onPress={() => router.replace('/home')} variant="secondary" />
     </ScreenShell>
   );
@@ -198,6 +207,9 @@ export default function ReportScreen() {
       <Text style={[styles.sectionTitle, { color: theme.text }]}>
         {language === 'ar' ? 'تفاصيل إضافية' : 'Additional details'}
       </Text>
+      {!!reference && <Text style={{ color: theme.textMuted, marginBottom: 10, fontSize: 16 }}>
+        {language === 'ar' ? 'أضفنا مرجع الخطوة المعروضة. احذفه إذا لم يكن العائق في هذا المقطع.' : 'We included the displayed step. Remove it if the obstacle is elsewhere.'}
+      </Text>}
       <TextInput
         style={[
           styles.textInput,

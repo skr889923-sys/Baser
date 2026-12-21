@@ -21,6 +21,7 @@ export interface CampusNode extends SurveyFields {
   building_id: string | null;
   wheelchair: Access;
   landmark_ar: string | null;
+  indoor_point_id?: string | null;
 }
 export interface Guidance { instruction_ar: string; instruction_en: string }
 export interface CampusEdge extends SurveyFields {
@@ -157,9 +158,16 @@ export function parseNetwork(input: unknown, options: { live?: boolean; now?: nu
       check(p.status !== 'unknown', `${label}: availability must be checked`);
     }
   }
+  const linkedEntrances = new Set<string>();
   for (const f of groups.nodes) {
     const p = f.properties, g = f.geometry, label = `node.${p.id}`;
     check(g.type === 'Point' && coordinate(g.coordinates), `${label}: invalid Point coordinates`);
+    if (p.indoor_point_id != null) {
+      check(p.type === 'building_entrance' && text(p.indoor_point_id) &&
+        /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(p.indoor_point_id), `${label}: invalid indoor entrance`);
+      check(!linkedEntrances.has(p.indoor_point_id), `${label}: indoor entrance already linked`);
+      linkedEntrances.add(p.indoor_point_id);
+    }
     check(nodeTypes.includes(p.type), `${label}: invalid node type`);
     check(typeof p.name_ar === 'string' && typeof p.name_en === 'string', `${label}: names must be strings`);
     if (options.live && ['campus_gate', 'building_entrance'].includes(p.type)) check(text(p.name_ar) && text(p.name_en), `${label}: gate and entrance names required in both languages`);
