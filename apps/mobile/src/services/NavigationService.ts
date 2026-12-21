@@ -21,6 +21,12 @@ class NavigationService {
     return R * c; // Distance in meters
   }
 
+  public indoorDestinations(points: NavigationPoint[], entry: string) {
+    const door = points.find(p => p.id === entry && p.is_active && p.type === 'entrance');
+    return door?.building_id ? points.filter(p => p.is_active && p.building_id === door.building_id &&
+      p.id !== entry && !p.is_hazard) : [];
+  }
+
   public async checkIndoor(route: Route, steps: RouteStep[], preference: RouteType) {
     const [routes, fresh, points] = await Promise.all([
       SupabaseService.getRoutes(route.start_point_id, route.end_point_id),

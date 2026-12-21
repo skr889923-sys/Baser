@@ -35,7 +35,7 @@ test('walk, listen, change language and simulate a closure without writing to th
   const start='n_gate_main', building='b_engineering', profile='wheelchair';
   const path = navigation.findNetworkPath(network,start,{buildingId:building},profile,{simulation:true});
   let selected;
-  await React.act(async()=>root.render(React.createElement(Simulator,{network,start,building,profile,path,onSelect:id=>{selected=id;}})));
+  await React.act(async()=>root.render(React.createElement(Simulator,{network,start,destination:{buildingId:building},profile,path,onSelect:id=>{selected=id;}})));
   const press = async label => React.act(async()=>[...document.querySelectorAll('button')].find(b=>b.textContent===label).click());
   await press('التالي');
   await press('حدّد المقطع في سجل المسح');

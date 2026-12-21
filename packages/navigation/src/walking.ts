@@ -32,12 +32,17 @@ export function watchLeg(line: Position[]) {
     if (line.length < 2 || !Number.isFinite(time) || time > now || now - time > 8000 ||
         !Number.isFinite(latitude) || Math.abs(latitude) > 90 || !Number.isFinite(longitude) ||
         Math.abs(longitude) > 180 || !accuracy || accuracy < 0 || accuracy > 10) return reset();
-    if (time <= last || time-last < 1000) return state;
-    if (time-last > 8000) reset();
-    last = time;
     const position: Position = [longitude, latitude];
     const offset = segmentDistance(position, line);
     const end = distance(position, line[line.length - 1]);
+    // Rate-limit evidence for progression, never evidence against a pending checkpoint.
+    if (time - last < 1000) {
+      if (near && (accuracy > 5 || end > 5)) return reset();
+      if (offset <= 15 + accuracy) away = 0;
+      return state;
+    }
+    if (time-last > 8000) reset();
+    last = time;
     away = offset > 15 + accuracy ? away + 1 : 0;
     if (away >= 3) return state = 'deviated';
     if (offset > 8 || accuracy > 5) {

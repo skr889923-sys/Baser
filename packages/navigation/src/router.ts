@@ -4,6 +4,17 @@ import { CampusNetwork, CampusEdge, CampusNode, NodeFeature, EdgeFeature, Positi
 export interface Traversal { from: NodeFeature; to: NodeFeature; edge: EdgeFeature; forward: boolean }
 export interface NetworkPath { networkId: string; revision: number; fixture: boolean; profile: RouteType; legs: Traversal[]; distance_m: number; cost: number }
 export type Destination = { nodeId: string } | { buildingId: string };
+export function campusDestinations(network: CampusNetwork) {
+  const buildings = network.buildings.features.map(({properties: p}) => ({
+    key: 'building:' + p.id, name_ar: p.name_ar, name_en: p.name_en, target: { buildingId: p.id } as Destination,
+  }));
+  const gates = network.nodes.features.filter(({properties: p}) => p.type === 'campus_gate' && p.status === 'active')
+    .map(({properties: p}) => ({
+      key: 'gate:' + p.id, name_ar: p.name_ar || p.id, name_en: p.name_en || p.id, target: { nodeId: p.id } as Destination,
+    }));
+  return [...buildings, ...gates];
+}
+
 export interface RoutingOptions { simulation?: boolean; now?: number }
 
 function surveyUsable(p: CampusNode | CampusEdge, network: CampusNetwork, options: RoutingOptions): boolean {

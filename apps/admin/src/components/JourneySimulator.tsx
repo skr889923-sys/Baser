@@ -3,14 +3,14 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { ChevronLeft, ChevronRight, Volume2, Square } from 'lucide-react';
 import { findNetworkPath, metersAr, previewCoverage, traversalInstruction } from '@baser/navigation';
-import type { CampusNetwork, NetworkPath } from '@baser/navigation';
+import type { CampusNetwork, Destination, NetworkPath } from '@baser/navigation';
 import type { RouteType } from '@baser/types';
 import NetworkDiagram from './NetworkDiagram';
 
 type Props = {
   network: CampusNetwork;
   start: string;
-  building: string;
+  destination: Destination;
   profile: RouteType;
   path: NetworkPath | null;
   onSelect: (id: string) => void;
@@ -19,7 +19,7 @@ type Props = {
 const button = 'inline-flex items-center justify-center gap-2 rounded-xl border border-slate-300 px-4 py-3 font-bold disabled:opacity-40';
 
 export default function JourneySimulator(props: Props) {
-  const { network, start, building, profile, path, onSelect } = props;
+  const { network, start, destination, profile, path, onSelect } = props;
   const [closure, setClosure] = useState<{ path: NetworkPath; edge: string }>();
   const blocked = closure?.path === path ? closure?.edge : undefined;
   const preview = useMemo(() => {
@@ -32,8 +32,8 @@ export default function JourneySimulator(props: Props) {
     return { ...network, edges: { ...network.edges, features: edges } };
   }, [network, blocked]);
   const route = useMemo(() => blocked
-    ? findNetworkPath(preview, start, { buildingId: building }, profile, { simulation: true })
-    : path, [preview, path, blocked, start, building, profile]);
+    ? findNetworkPath(preview, start, destination, profile, { simulation: true })
+    : path, [preview, path, blocked, start, destination, profile]);
   const missing = useMemo(() => previewCoverage(preview, start, profile), [preview, start, profile]);
   const [cursor, setCursor] = useState({ route, index: 0 });
   const index = cursor.route === route ? cursor.index : 0;
@@ -86,7 +86,7 @@ export default function JourneySimulator(props: Props) {
         </div>}
         {route && leg ? <>
           <div aria-live="polite" className="space-y-3">
-            <p className="font-bold text-teal-800">{metersAr(route.distance_m)} · المدخل {route.legs.at(-1)?.to.properties.name_ar}</p>
+            <p className="font-bold text-teal-800">{metersAr(route.distance_m)} · الوجهة {route.legs.at(-1)?.to.properties.name_ar}</p>
             <progress className="w-full accent-teal-700" aria-label="تقدّم المحاكاة" max={route.legs.length} value={index+1}/>
             <p>الخطوة {index+1} من {route.legs.length} · {metersAr(leg.edge.properties.length_m)}</p>
             <h3 className="font-bold">{leg.from.properties.name_ar} ← {leg.to.properties.name_ar}</h3>

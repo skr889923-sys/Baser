@@ -2,7 +2,7 @@
 import { HelpField, HelpTip } from '@/components/AdminHelp';
 import dynamic from 'next/dynamic';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { CampusNetwork, CampusEdge, CampusNode, EdgeFeature, NetworkPath, NetworkValidationError, parseNetwork, findNetworkPath } from '@baser/navigation';
+import { CampusNetwork, CampusEdge, CampusNode, EdgeFeature, NetworkPath, NetworkValidationError, parseNetwork, findNetworkPath, campusDestinations } from '@baser/navigation';
 import type { RouteType } from '@baser/types';
 import { supabase } from '@/lib/supabase';
 import JourneySimulator from '@/components/JourneySimulator';
@@ -42,7 +42,9 @@ export default function NetworksPage() {
   const [saved, setSaved] = useState<Snapshot | null>(null);
   const [selected, setSelected] = useState('');
   const [start, setStart] = useState('');
-  const [building, setBuilding] = useState('');
+  const [goal, setGoal] = useState('');
+  const destinations = useMemo(() => network ? campusDestinations(network) : [], [network]);
+  const destination = destinations.find(d => d.key === goal)?.target;
   const [profile, setProfile] = useState<RouteType>('wheelchair');
   const [message, setMessage] = useState('');
   const [busy, setBusy] = useState(false);
@@ -69,7 +71,7 @@ export default function NetworksPage() {
     setEditorVersion(v => v + 1); setDrawing(false); setInitialEdge(edgeId);
     setNetwork(n);setSaved(record);setDirty(!record);setSelected(edgeId || n.edges.features[0].properties.id);
     setStart(n.nodes.features.find(f=>f.properties.type==='campus_gate')?.properties.id ?? n.nodes.features[0].properties.id);
-    setBuilding(n.buildings.features[0].properties.id);setMessage('');
+    setGoal('building:' + n.buildings.features[0].properties.id);setMessage('');
   };
   const reviewed = useRef(false);
   useEffect(() => {
@@ -101,11 +103,11 @@ export default function NetworksPage() {
   const preview = useMemo(()=>{
     if(!network)return {path:null as NetworkPath|null,errors:[] as string[],publication:[] as string[]};
     let errors:string[]=[],publication:string[]=[],path:NetworkPath|null=null;
-    try {parseNetwork(network);path=findNetworkPath(network,start,{buildingId:building},profile,{simulation:true});}
+    try {parseNetwork(network);if(destination)path=findNetworkPath(network,start,destination,profile,{simulation:true});}
     catch(e){errors=e instanceof NetworkValidationError?e.issues:[String(e)];}
     try {parseNetwork(network,{live:true});}catch(e){publication=e instanceof NetworkValidationError?e.issues:[String(e)];}
     return {path,errors,publication};
-  },[network,start,building,profile]);
+  },[network,start,destination,profile]);
   const feature = network?.edges.features.find(f=>f.properties.id===selected) ?? network?.nodes.features.find(f=>f.properties.id===selected);
   const properties=feature?.properties;
   const isEdge=!!properties && 'from' in properties;
@@ -172,13 +174,13 @@ export default function NetworksPage() {
       <div className="grid gap-5 rounded-2xl border border-slate-200 bg-white p-5 md:grid-cols-3">
         <HelpField className="font-bold" label="بداية المعاينة" help="اختر النقطة التي تريد تجربة الرحلة منها. يتغير المسار المعروض عند تغيير نقطة البداية.">
               <select className={inputClass} value={start} onChange={e=>setStart(e.target.value)}>{network.nodes.features.map(n=><option key={n.properties.id} value={n.properties.id}>{n.properties.name_ar||n.properties.id}</option>)}</select></HelpField>
-        <HelpField className="font-bold" label="المبنى المقصود" help="اختر مبنى الوجهة في التجربة. تعرض المعاينة المدخل الذي يصل إليه المسار المناسب من البداية المحددة.">
-              <select className={inputClass} value={building} onChange={e=>setBuilding(e.target.value)}>{network.buildings.features.map(b=><option key={b.properties.id} value={b.properties.id}>{b.properties.name_ar}</option>)}</select></HelpField>
+        <HelpField className="font-bold" label="وجهة المعاينة" help="اختر المبنى أو بوابة العودة. ابدأ من مدخل المبنى لتجربة الاتجاه العكسي.">
+              <select className={inputClass} value={goal} onChange={e=>setGoal(e.target.value)}>{destinations.map(b=><option key={b.key} value={b.key}>{b.name_ar}</option>)}</select></HelpField>
         <HelpField className="font-bold" label="احتياجات المسار" help="جرّب احتياجات المستخدم. خيار الكرسي يتطلب خصائص عبور مناسبة، وخيار التوجيه الصوتي يعتمد على التعليمات المسجلة. قارن النتيجة عند تغيير الاختيار.">
               <select className={inputClass} value={profile} onChange={e=>setProfile(e.target.value as RouteType)}><option value="wheelchair">كرسي متحرك</option><option value="safe_accessible">مهيّأ للكراسي المتحركة والإرشاد الصوتي</option><option value="blind_friendly">مناسب للمكفوفين وضعاف البصر</option><option value="fastest">الأقصر وقد يحتوي على سلالم</option></select></HelpField>
       </div>
-      {!preview.errors.length && <JourneySimulator network={network} path={preview.path}
-        start={start} building={building} profile={profile} onSelect={setSelected} />}
+      {!preview.errors.length && destination && <JourneySimulator network={network} path={preview.path}
+        start={start} destination={destination} profile={profile} onSelect={setSelected} />}
       <fieldset disabled={busy} className="space-y-5 rounded-2xl border border-slate-200 bg-white p-5">
         <h2 className="text-xl font-black">سجل المسح والإغلاق <HelpTip title="سجل المسح والإغلاق" text="اختر المكان أو الممر أولًا. سجّل ما عاينته وتاريخه، ثم حدّث الإتاحة عند حصول تغيير في الموقع." /></h2>
         <HelpField className="block font-bold" label="النقطة أو المقطع" help="النقطة مكان محدد مثل بوابة، والمقطع هو الممر الواصل بين نقطتين. اختر العنصر لتعديل قياساته وحالته.">

@@ -114,6 +114,12 @@ test('a fully evidenced non-fixture network converts to a valid mobile plan; exp
   assert.equal(canStartNavigation(plan.route,plan.steps,'wheelchair'),true);
   assert.equal(plan.destination.id,'synthetic-campus:n_eng_side');
   assert.equal(plan.network.revision,1);
+  assert.equal(plan.network.destinationKey,'building:b_engineering');
+  const {campusDestinations}=require('../../../.test-build/packages/navigation/src');
+  const gate=campusDestinations(n).find(d=>d.key==='gate:n_gate_main');
+  const reverse=findNetworkPath(n,'n_eng_side',gate.target,'wheelchair',{now});
+  assert.equal(toNavigationPlan(n,reverse).network.destinationKey,gate.key);
+  assert.equal(findNetworkPath(n,'n_eng_side',{nodeId:'n_gate_north'},'wheelchair',{now}),null);
   assert.deepEqual(plan.network.segments[0], [a, bend, b]);
   assert.equal(plan.network.segments.length, plan.steps.length);
   const back = findNetworkPath(n, firstEdge.properties.to, {nodeId:firstEdge.properties.from}, 'wheelchair', {now});

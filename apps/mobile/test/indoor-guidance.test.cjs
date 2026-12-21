@@ -53,3 +53,13 @@ test('QR lookup and destination directory agree on unavailable buildings and out
   await assert.rejects(data.getNavigationPoints(), /read failed/);
   await assert.rejects(data.getNavigationPointById('inside'), /read failed/);
 });
+
+test('only same-building active destinations are offered from the linked entrance',()=>{
+  const navigation=service('NavigationService',{'@baser/navigation':policies});
+  const door={id:'entry',type:'entrance',is_active:true,building_id:'b'};
+  const room={...door,id:'room',type:'hall'};
+  const points=[door,room,{...room,id:'other',building_id:'c'},{...room,id:'hidden',is_active:false},{...room,id:'hazard',is_hazard:true}];
+  assert.deepEqual(navigation.indoorDestinations(points,'entry'),[room]);
+  assert.equal(navigation.indoorDestinations(points,'room').length,0);
+  assert.equal(navigation.indoorDestinations(points,'missing').length,0);
+});

@@ -61,7 +61,7 @@ export default function NavigationScreen() {
     VoiceService.stop();
     stopNavigation();
     if (activeNetwork) {
-      router.replace({ pathname: '/campus', params: { networkId: activeNetwork.id, buildingId: activeNetwork.buildingId ?? '', roomId: activeNetwork.indoorDestination ?? '' } });
+      router.replace({ pathname: '/campus', params: { networkId: activeNetwork.id, goal: activeNetwork.destinationKey, roomId: activeNetwork.indoorDestination ?? '' } });
     } else if (destinationPoint) {
       router.replace({ pathname: '/qr-scanner', params: { destinationId: destinationPoint.id } });
     }
@@ -101,7 +101,7 @@ export default function NavigationScreen() {
           {arrived ? (language === 'ar' ? `وصلت إلى ${destinationPoint.name_ar}.` : `You have arrived at ${destinationPoint.name_en}.`)
             : routeError || (language === 'ar' ? 'لا توجد رحلة نشطة حاليًا.' : 'No active navigation session.')}
         </Text>
-        {arrived && activeNetwork && <PrimaryButton theme={theme}
+        {arrived && activeNetwork?.destinationKey.startsWith('building:') && <PrimaryButton theme={theme}
           title={ar ? 'تابع داخل المبنى عبر QR' : 'Continue indoors with QR'}
           accessibilityLabel={ar ? 'امسح رمز المدخل لاختيار وجهتك الداخلية' : 'Scan the entrance tag to choose an indoor destination'}
           onPress={() => {

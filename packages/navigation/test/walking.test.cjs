@@ -34,6 +34,7 @@ test('a checkpoint needs observed approach, multiple good readings and no long g
   assert.equal(sample(observe,18000,.0005,.001), 'tracking');
   for (const time of [20000,22000]) assert.equal(sample(observe,time,.00099,.001),'approaching');
   assert.equal(sample(observe,24000,.001,.001),'checkpoint');
+  assert.equal(sample(observe,24200,0,.0005), 'uncertain');
   assert.equal(sample(observe,26000,.001,.001,9),'uncertain');
 });
 
