@@ -3,7 +3,7 @@ import { VoiceCommands } from '../src/components/VoiceCommands';
 import React, { useEffect } from 'react';
 import { Platform, StyleSheet, View } from 'react-native';
 import { AppText as Text } from '../src/components/Typography';
-import { useRouter } from 'expo-router';
+import { useNavigation, useRouter } from 'expo-router';
 import { useNavigationStore } from '../src/store/useNavigationStore';
 import NavigationService from '../src/services/NavigationService';
 import VoiceService from '../src/services/VoiceService';
@@ -49,6 +49,15 @@ export default function NavigationScreen() {
     routeError,
     pauseForLocation,
   } = useNavigationStore();
+
+  const navigation = useNavigation();
+  useEffect(() => navigation.addListener('beforeRemove', () => {
+    const current = useNavigationStore.getState();
+    if (activeRoute && current.activeRoute === activeRoute && current.isGuiding) {
+      VoiceService.stop();
+      current.stopNavigation();
+    }
+  }), [activeRoute, navigation]);
 
   const theme = getInterfaceTheme(isHighContrast);
   const { location, mapError, status, automatic, setAutomatic } = useJourneyMonitor();

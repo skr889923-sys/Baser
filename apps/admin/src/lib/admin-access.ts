@@ -9,7 +9,7 @@ export function canAccessPage(role: UserRole | null, pathname: string): boolean 
   if (!role || role === 'student') return false;
   if (pathname === '/') return [...editors, ...responders].includes(role);
   const page = pathname.split('/')[1];
-  if (['maps', 'networks', 'buildings', 'points', 'routes', 'qrs'].includes(page)) return editors.includes(role);
+  if (['maps', 'floors', 'networks', 'buildings', 'points', 'routes', 'qrs'].includes(page)) return editors.includes(role);
   if (page === 'emergency') return responders.includes(role);
   if (['reports', 'voices'].includes(page)) return reviewers.includes(role);
   if (page === 'users') return ['super_admin', 'university_admin'].includes(role);

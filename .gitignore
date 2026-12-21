@@ -11,3 +11,6 @@ coverage/
 .vercel/
 .test-build/
 *.tsbuildinfo
+
+# Supabase CLI local version check
+supabase/.temp/

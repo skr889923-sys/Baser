@@ -4,10 +4,10 @@ import { useNavigationStore } from '../store/useNavigationStore';
 
 const key = 'baser.navigation.settings.v1';
 type Preferences = Pick<ReturnType<typeof useNavigationStore.getState>,
-  'language' | 'isHighContrast' | 'routeTypePreference' | 'favorites'>;
+  'language' | 'isHighContrast' | 'routeTypePreference' | 'favorites' | 'analyticsEnabled'>;
 
-function encode({ language, isHighContrast, routeTypePreference, favorites }: Preferences) {
-  return JSON.stringify({ language, isHighContrast, routeTypePreference, favorites });
+function encode({ language, isHighContrast, routeTypePreference, favorites, analyticsEnabled }: Preferences) {
+  return JSON.stringify({ language, isHighContrast, routeTypePreference, favorites, analyticsEnabled });
 }
 
 let ready: Promise<void> | undefined;
@@ -26,6 +26,7 @@ async function initialize() {
       const data = JSON.parse(raw);
       const saved: Partial<Preferences> = {};
       if (data.language === 'ar' || data.language === 'en') saved.language = data.language;
+      if (data.analyticsEnabled === true) saved.analyticsEnabled = true;
       if (typeof data.isHighContrast === 'boolean') saved.isHighContrast = data.isHighContrast;
       if (['safe_accessible','wheelchair','blind_friendly','fastest'].includes(data.routeTypePreference)) {
         saved.routeTypePreference = data.routeTypePreference;

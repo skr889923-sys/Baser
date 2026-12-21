@@ -35,7 +35,14 @@
           "locationAlwaysAndWhenInUsePermission": "Allow Baseera to use your location to find nearby places and include your location in help requests and reports."
         }
       ],
-      ["expo-av", { "microphonePermission": false }],
+      ["expo-av", { "microphonePermission": "يستخدم بصيرة الميكروفون عند طلبك البحث أو التحكم بالصوت." }],
+      [
+        "expo-speech-recognition",
+        {
+          "microphonePermission": "يستخدم بصيرة الميكروفون عند طلبك البحث أو التحكم بالصوت.",
+          "speechRecognitionPermission": "يحوّل بصيرة كلامك إلى نص للبحث عن وجهة وفهم أوامر الرحلة."
+        }
+      ],
       "expo-secure-store"
     ],
     "scheme": "baser"

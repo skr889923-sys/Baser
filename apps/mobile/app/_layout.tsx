@@ -5,6 +5,7 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import { Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useNavigationStore } from '../src/store/useNavigationStore';
+import { subscribeToJourneys } from '../src/services/journey-analytics';
 import { loadNavigationPreferences } from '../src/services/navigation-preferences';
 import { loadVoices } from '../src/services/voice-catalog';
 import VoiceService from '../src/services/VoiceService';
@@ -14,6 +15,7 @@ export default function RootLayout() {
   const { language, isHighContrast, isMuted, toggleMute } = useNavigationStore();
   const [ready, setReady] = React.useState(false);
   useEffect(() => { void loadNavigationPreferences().then(() => setReady(true)); }, []);
+  useEffect(subscribeToJourneys, []);
   const fontsReady = useInterfaceFonts();
   const theme = getInterfaceTheme(isHighContrast);
 

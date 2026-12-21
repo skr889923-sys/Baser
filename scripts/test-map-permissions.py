@@ -246,6 +246,9 @@ with tempfile.TemporaryDirectory(prefix='baser-map-rls-') as tmp:
             phases.append(('complete management migration', args.management_migration.read_text()))
             phases.append(('complete management idempotence', args.management_migration.read_text()))
             phases.append(('complete management regressions', (ROOT / 'supabase/tests/complete_admin_management.sql').read_text()))
+            journey = (ROOT / 'supabase/migrations/20261221155001_floor_plans_and_journey_metrics.sql').read_text()
+            phases.extend([('floor and journey migration', journey), ('floor and journey idempotence', journey),
+                           ('floor and journey regressions', (ROOT / 'supabase/tests/floor_plans_and_journey_metrics.sql').read_text())])
         safety_snapshot = '''
           select jsonb_build_object(
             'buildings',(select count(*) from public.buildings),
@@ -296,7 +299,7 @@ with tempfile.TemporaryDirectory(prefix='baser-map-rls-') as tmp:
                     if failed.returncode == 0 or 'division by zero' not in failed.stderr or schema_snapshot() != before_schema:
                         raise SystemExit('Late migration failure did not roll back reports creation and schema changes')
                     print(f'PASS {args.baseline}: late failure rolls back reports creation')
-            if name in ('operational safety regressions', 'point management regressions', 'route management regressions', 'complete management regressions'):
+            if name in ('operational safety regressions', 'point management regressions', 'route management regressions', 'complete management regressions', 'floor and journey regressions'):
                 before_test = snapshot()
                 unmarked_sql = sql.replace("select set_config('baser.test_database','disposable-local-runner',false);\n", '', 1)
                 blocked = subprocess.run(command,input=unmarked_sql,capture_output=True,text=True)
@@ -316,7 +319,7 @@ with tempfile.TemporaryDirectory(prefix='baser-map-rls-') as tmp:
                 reports = next(table for table in schema_snapshot()['tables'] if table['table'] == 'reports')
                 if reports['exists'] == args.missing_reports:
                     raise SystemExit('Diagnostics did not correctly identify reports presence')
-            if name in ('operational safety regressions', 'point management regressions', 'route management regressions', 'complete management regressions'):
+            if name in ('operational safety regressions', 'point management regressions', 'route management regressions', 'complete management regressions', 'floor and journey regressions'):
                 if snapshot() != before_test:
                     raise SystemExit('Regression file left test data or changed account roles')
                 print(f'PASS {args.baseline}: regression changes rolled back')

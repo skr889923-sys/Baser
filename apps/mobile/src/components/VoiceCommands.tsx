@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { AppState, StyleSheet, TouchableOpacity, View } from 'react-native';
+import { AppState, Platform, StyleSheet, TouchableOpacity, View } from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { useNavigationStore } from '../store/useNavigationStore';
@@ -36,10 +36,14 @@ export function VoiceCommands(props: Props) {
   useFocusEffect(useCallback(() => {
     setMessage('');
     const cancel = () => session.current?.abort();
-    const listener = AppState.addEventListener('change', state => { if (state !== 'active') cancel(); });
+    const listener = AppState.addEventListener('change', state => { if (state === 'background' || (Platform.OS !== 'ios' && state !== 'active')) cancel(); });
     return () => { listener.remove(); cancel(); };
   }, [ar]));
-  if (!available) return null;
+  if (!available) return Platform.OS === 'web' ? null : (
+    <Text style={[styles.notice, { color: theme.textSoft }]}>
+      {ar ? 'التعرّف الصوتي غير متاح على هذا الجهاز. استخدم الأزرار.' : 'Speech recognition unavailable on this device. Use the buttons.'}
+    </Text>
+  );
 
   const hint = hints[props.screen][ar ? 0 : 1];
   const title = listening ? (ar ? 'جارٍ الاستماع… اضغط للإلغاء' : 'Listening… Tap to cancel')
@@ -103,7 +107,9 @@ export function VoiceCommands(props: Props) {
       {message ? <Text accessibilityLiveRegion="polite" style={[styles.note, { color: theme.text }]}>{message}</Text> : null}
       <Text style={[styles.note, { color: theme.textMuted }]}>{hint}</Text>
       {!listening && <Text style={[styles.notice, { color: theme.textSoft }]}>
-        {ar ? 'قد يرسل المتصفح صوتك إلى خدمة التعرّف على الكلام.' : 'Your browser may send audio to a speech recognition service.'}
+        {Platform.OS !== 'web'
+          ? (ar ? 'قد يرسل نظام الهاتف صوتك إلى خدمة التعرّف على الكلام عند الضغط على الميكروفون.' : 'Your device may send audio to its speech service when you press the microphone.')
+          : ar ? 'قد يرسل المتصفح صوتك إلى خدمة التعرّف على الكلام.' : 'Your browser may send audio to a speech recognition service.'}
       </Text>}
     </View>
   );

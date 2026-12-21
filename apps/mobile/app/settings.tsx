@@ -26,6 +26,7 @@ export default function SettingsScreen() {
     routeTypePreference,
     setRoutePreference,
     isMuted,
+    analyticsEnabled,
   } = useNavigationStore();
   const theme = getInterfaceTheme(isHighContrast);
 
@@ -112,6 +113,19 @@ export default function SettingsScreen() {
         }}
         accessibilityLabel={language === 'ar' ? `وضع التباين العالي: ${isHighContrast ? 'نشط' : 'غير نشط'}` : `High contrast mode: ${isHighContrast ? 'On' : 'Off'}`}
       />
+
+      <ActionTile theme={theme} label="STAT" compact selected={analyticsEnabled}
+        title={language === 'ar' ? 'مشاركة إحصاءات الرحلات' : 'Share journey statistics'}
+        subtitle={language === 'ar'
+          ? (analyticsEnabled ? 'مفعّلة. ' : 'متوقفة. ') + 'مشاركة نوع الإرشاد والنتيجة والمدة ورقم الخطوة عند الانتهاء، دون الموقع أو الصوت. يسري التفعيل على الرحلات القادمة.'
+          : (analyticsEnabled ? 'On. ' : 'Off. ') + 'Share mode, outcome, duration and final step for future journeys. No locations or audio.'}
+        accessibilityLabel={language === 'ar' ? 'مشاركة إحصاءات الرحلات، ' + (analyticsEnabled ? 'مفعلة' : 'متوقفة') + '، نوع الإرشاد والنتيجة والمدة ورقم الخطوة فقط'
+          : 'Share mode, outcome, duration and final step. ' + (analyticsEnabled ? 'On' : 'Off')}
+        onPress={() => {
+          useNavigationStore.setState({ analyticsEnabled: !analyticsEnabled });
+          void VoiceService.speak(language === 'ar' ? (analyticsEnabled ? 'توقفت مشاركة الإحصاءات.' : 'تم تفعيل مشاركة إحصاءات الرحلات القادمة.')
+            : (analyticsEnabled ? 'Statistics off.' : 'Sharing enabled for future journeys.'), language);
+        }} />
 
       <VoiceSettings language={language} theme={theme} muted={isMuted} />
 

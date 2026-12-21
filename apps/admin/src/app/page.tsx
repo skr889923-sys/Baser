@@ -5,6 +5,7 @@ import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { ArrowUpLeft, Building2, MapPinned, QrCode, RefreshCw, Route, Siren, TriangleAlert } from 'lucide-react';
 import { useAdminRole } from '@/components/AdminRoleContext';
+import JourneyAnalytics from '@/components/JourneyAnalytics';
 import DashboardCharts from '@/components/DashboardCharts';
 import { canAccessPage } from '@/lib/admin-access';
 import { supabase } from '@/lib/supabase';
@@ -71,7 +72,7 @@ export default function DashboardPage() {
           <HelpTip title={label} text={help} />
         </article>)}
     </section>
-    {role && ['super_admin', 'university_admin', 'support_agent'].includes(role) && <DashboardCharts revision={revision} />}
+    {role && ['super_admin', 'university_admin', 'support_agent'].includes(role) && <><JourneyAnalytics revision={revision} /><DashboardCharts revision={revision} /></>}
     <section className="surface-panel">
       <h2 className="mb-4 text-lg font-black">اختصارات العمل</h2>
       <div className="grid gap-2 md:grid-cols-2">{shortcuts.filter(action => canAccessPage(role, action.href)).map(({href, label, icon: Icon}) =>

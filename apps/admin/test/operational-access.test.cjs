@@ -19,6 +19,8 @@ test('admin navigation matches operational roles and denies unknown paths', () =
   assert.equal(canAccessPage('security_staff', '/maps'), false);
   assert.equal(canAccessPage('building_manager', '/emergency'), false);
   assert.equal(canAccessPage('building_manager', '/maps'), true);
+  assert.equal(canAccessPage('building_manager', '/floors'), true);
+  assert.equal(canAccessPage('support_agent', '/floors'), false);
   assert.equal(canAccessPage('support_agent', '/reports'), true);
   assert.equal(canAccessPage('support_agent', '/users'), false);
   assert.equal(canAccessPage('super_admin', '/unknown'), false);

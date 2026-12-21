@@ -8,6 +8,7 @@ import VoiceService from '../services/VoiceService';
 
 interface NavigationState {
   pendingDestination: string;
+  analyticsEnabled: boolean;
   favorites: string[];
   toggleFavorite: (id: string) => void;
   activeNetwork: NetworkPlan['network'] | null;
@@ -83,6 +84,7 @@ export const useNavigationStore = create<NavigationState>((set, get) => {
 
   return {
     pendingDestination: '',
+    analyticsEnabled: false,
     favorites: [],
     toggleFavorite: id => set(state => ({
       favorites: state.favorites.includes(id) ? state.favorites.filter(item => item !== id)
