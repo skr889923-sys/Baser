@@ -43,9 +43,10 @@ export default function FloorsPage() {
       setBuildings(bs.data as Building[]); setFloors(fs.data as FloorRow[]);
       setBuilding(bid); setLevel(id);
       if (!id) return;
-      const result = await supabase.from('navigation_points').select('*').eq('floor_id',id).eq('building_id',bid).order('name_ar');
+      const result = await supabase.from('navigation_points').select('*',{count:'exact'}).eq('floor_id',id).eq('building_id',bid).order('name_ar');
       if (attempt !== version.current) return;
       if (result.error) throw new Error('تعذّر تحميل نقاط الطابق.');
+      if (result.count !== null && result.data.length !== result.count) throw new Error('لم تصل جميع النقاط. أوقفنا التحرير لتجنب فقدان ممرات الطابق.');
       setPoints(result.data);
     } catch (cause) {
       if (attempt === version.current) setError(cause instanceof Error ? cause.message : 'تعذّر تحميل البيانات.');
@@ -53,11 +54,24 @@ export default function FloorsPage() {
   }
   useEffect(()=>{void load(); return ()=>{version.current++;};},[]);
   useEffect(()=>{
-    if (!dirty) return;
+    if (!dirty && !saving) return;
     const warn = (event: BeforeUnloadEvent) => { event.preventDefault(); event.returnValue=''; };
+    const guard = (event: MouseEvent) => {
+      const link = event.target instanceof Element ? event.target.closest('a') : null;
+      if (!link || link.target === '_blank' || link.hasAttribute('download') || event.ctrlKey ||
+          event.metaKey || event.shiftKey || event.altKey || event.button !== 0 || link.pathname === location.pathname) return;
+      if (saving || !mayLeave()) {
+        event.preventDefault();
+        event.stopPropagation();
+      }
+    };
     window.addEventListener('beforeunload',warn);
-    return ()=>window.removeEventListener('beforeunload',warn);
-  },[dirty]);
+    document.addEventListener('click',guard,true);
+    return ()=>{
+      window.removeEventListener('beforeunload',warn);
+      document.removeEventListener('click',guard,true);
+    };
+  },[dirty,saving]);
 
   function switchTo(bid: string, id='') {
     if (!mayLeave()) return;

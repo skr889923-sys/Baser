@@ -4,6 +4,7 @@ import { StyleSheet, View } from 'react-native';
 import { AppText as Text } from '../src/components/Typography';
 import { useRouter } from 'expo-router';
 import { useNavigationStore } from '../src/store/useNavigationStore';
+import { saveAnalyticsConsent } from '../src/services/navigation-preferences';
 import { VoiceSettings } from '../src/components/VoiceSettings';
 import VoiceService from '../src/services/VoiceService';
 import HapticsService from '../src/services/HapticsService';
@@ -28,6 +29,8 @@ export default function SettingsScreen() {
     isMuted,
     analyticsEnabled,
   } = useNavigationStore();
+  const [savingConsent,setSavingConsent] = React.useState(false);
+  const [consentError,setConsentError] = React.useState('');
   const theme = getInterfaceTheme(isHighContrast);
 
   useEffect(() => {
@@ -45,6 +48,21 @@ export default function SettingsScreen() {
     VoiceService.speak(nextLang === 'ar' ? guidanceAr.switchedArabic : 'Application switched to English',
       nextLang, nextLang === 'ar' ? 'settings.switched_ar' : 'settings.switched_en');
   };
+
+  async function share(enabled:boolean) {
+    if (savingConsent) return;
+    setSavingConsent(true);setConsentError('');
+    try {
+      await saveAnalyticsConsent(enabled);
+      void VoiceService.speak(language === 'ar' ? (enabled ? 'تم تفعيل مشاركة إحصاءات الرحلات القادمة.' : 'توقفت مشاركة الإحصاءات.')
+        : (enabled ? 'Sharing enabled for future journeys.' : 'Statistics off.'),language);
+    } catch {
+      const message = language === 'ar' ? 'تعذر حفظ اختيارك. المشاركة متوقفة لهذه الجلسة فقط. أعد محاولة حفظ الإيقاف قبل إغلاق التطبيق.'
+        : 'Unable to save. Sharing is off for this session only. Retry saving the opt-out before closing the app.';
+      setConsentError(message);
+      void VoiceService.speak(message, language);
+    } finally { setSavingConsent(false); }
+  }
 
   const handleTestFeatures = () => {
     HapticsService.trigger('arrived');
@@ -121,11 +139,12 @@ export default function SettingsScreen() {
           : (analyticsEnabled ? 'On. ' : 'Off. ') + 'Share mode, outcome, duration and final step for future journeys. No locations or audio.'}
         accessibilityLabel={language === 'ar' ? 'مشاركة إحصاءات الرحلات، ' + (analyticsEnabled ? 'مفعلة' : 'متوقفة') + '، نوع الإرشاد والنتيجة والمدة ورقم الخطوة فقط'
           : 'Share mode, outcome, duration and final step. ' + (analyticsEnabled ? 'On' : 'Off')}
-        onPress={() => {
-          useNavigationStore.setState({ analyticsEnabled: !analyticsEnabled });
-          void VoiceService.speak(language === 'ar' ? (analyticsEnabled ? 'توقفت مشاركة الإحصاءات.' : 'تم تفعيل مشاركة إحصاءات الرحلات القادمة.')
-            : (analyticsEnabled ? 'Statistics off.' : 'Sharing enabled for future journeys.'), language);
-        }} />
+        disabled={savingConsent} onPress={()=>void share(!analyticsEnabled)} />
+      {!!consentError && <>
+        <Text accessibilityRole="alert" style={{color:theme.warning,fontSize:16}}>{consentError}</Text>
+        <PrimaryButton theme={theme} title={language==='ar'?'إعادة حفظ إيقاف المشاركة':'Retry saving opt-out'}
+          accessibilityLabel={language==='ar'?'إعادة حفظ إيقاف المشاركة':'Retry saving opt-out'} onPress={()=>void share(false)} />
+      </>}
 
       <VoiceSettings language={language} theme={theme} muted={isMuted} />
 

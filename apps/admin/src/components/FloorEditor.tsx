@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { MapPin, Minus, Plus, Route, Save, Trash2, Undo2 } from 'lucide-react';
 import type { NavigationPoint, PointType } from '@baser/types';
 import { supabase } from '@/lib/supabase';
@@ -33,21 +33,21 @@ export default function FloorEditor({floor, points, onDirty, onSaving, onSaved}:
   const placed = points.filter(point=>draft.positions[point.id]);
   const point = points.find(p=>p.id===selected);
   const position = draft.positions[selected];
-  const dirty = initial !== draft || floor.map_corridors.length !== initial.paths.length;
+  const dirty = initial !== draft;
   const pendingURL = url.trim() !== draft.image;
+  useEffect(()=>{onDirty(dirty || pendingURL);},[dirty,pendingURL]);
   const label = (id:string) => points.find(p=>p.id===id)?.name_ar ?? '';
   const image = validImage(draft.image) && draft.image;
 
   function change(next: Draft) {
     setHistory(prev=>[...prev.slice(-39),draft]); setDraft(next);
-    setError(''); onDirty(true);
+    setError('');
   }
   function undo() {
     const prev = history[history.length-1];
     if (!prev) return;
     setHistory(history.slice(0,-1)); setDraft(prev);setUrl(prev.image);
     setError(''); setTarget('');setImageFailed(false); setMode('pin');
-    onDirty(prev!==initial);
   }
   function choose(id:string) {
     setSelected(id);setTarget('');setError('');
@@ -94,7 +94,7 @@ export default function FloorEditor({floor, points, onDirty, onSaving, onSaved}:
         {placed.length} من {points.length} نقاط محددة · {draft.paths.length} ممرات · {dirty || pendingURL ? 'تغييرات غير محفوظة' : 'إصدار '+floor.map_revision}</p></div>
       <div className="flex flex-wrap gap-2">
         <button className="secondary-action disabled:opacity-40" disabled={!history.length} onClick={undo}><Undo2 size={17}/>تراجع</button>
-        <button className="primary-action disabled:opacity-40" disabled={!dirty || pendingURL || imageFailed} onClick={save}><Save size={16}/>{busy?'جارٍ الحفظ…':'حفظ المخطط'}</button>
+        <button className="primary-action disabled:opacity-40" disabled={(!dirty && initial.paths.length===floor.map_corridors.length) || pendingURL || imageFailed} onClick={save}><Save size={16}/>{busy?'جارٍ الحفظ…':'حفظ المخطط'}</button>
       </div>
     </div>
     {error && <p role="alert" className="rounded-xl bg-rose-50 p-3 text-rose-950">{error}</p>}
@@ -141,7 +141,7 @@ export default function FloorEditor({floor, points, onDirty, onSaving, onSaved}:
             <p className="mt-2 text-xs leading-6 text-slate-600">استخدم صورة مسموحًا بنشرها. رابط الصورة متاح لقرّاء بيانات المبنى. عند تغيير الصورة راجع مواقع النقاط.</p>
             <div className="mt-2 flex flex-wrap gap-2">
               <input type="url" dir="ltr" aria-label="رابط صورة المخطط" className={input+' min-w-0 flex-1'} placeholder="https://…" value={url}
-                onChange={e=>{setUrl(e.target.value);onDirty(dirty || e.target.value.trim()!==draft.image);}}/>
+                onChange={e=>setUrl(e.target.value)}/>
               <button className="secondary-action" onClick={()=>{
                 if(!validImage(url.trim()))return setError('أدخل رابط صورة صالحًا يبدأ بـ https://');
                 setImageFailed(false); change({...draft,image:url.trim()});

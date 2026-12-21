@@ -42,11 +42,12 @@ test('native recognition requires a fresh start and accepts one final result per
   assert.equal(results.length,0);
   late(result);
   assert.equal(results[0].text,'أكّد طلب المساعدة');
+  listeners.end();
   assert.equal(Object.keys(listeners).length,0);
   const second=await start('en');
   assert.equal(starts[1].lang,'en-US');
   late(result);
-  second.abort();
+  second.abort();listeners.end();
   assert.equal(results.length,1);
   assert.equal(Object.keys(listeners).length,0);
 });
@@ -64,7 +65,7 @@ test('native denial, screen exit during permissions, background and unavailable 
   assert.equal(pending.starts.length,0);
   const bg=native();
   await bg.start();bg.listeners.start();bg.state.currentState='background';bg.listeners.result(result);
-  assert.equal(bg.results[0].error,'unavailable');
+  assert.equal(bg.results[0].error,'unavailable');bg.listeners.end();
   const absent=load('voice-input.native',{require(name){if(name==='react-native')return {};throw Error('not linked');}});
   assert.equal(absent.supportsVoiceInput(),false);
 });
@@ -94,4 +95,33 @@ test('analytics honors opt-out, no mid-trip enrollment, and separates interrupti
     ['availability',{...running,isGuiding:false,routeError:'closed'}]]) {
     track(running,idle);track(end,running);assert.equal(sent.at(-1).result,result);
   }
+});
+
+test('rapid restart drains a delayed native end before arming a new command',async()=>{
+  const session=native();
+  const first=await session.start();
+  session.listeners.start();
+  first.abort();
+  await session.start();
+  assert.equal(session.starts.length,1);
+  session.listeners.end();
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(session.starts.length,2);
+  session.listeners.start();session.listeners.result(result);
+  assert.equal(session.results.length,1);
+  session.listeners.end();
+});
+
+test('consent is disabled immediately and not silently enabled if storage fails', async()=>{
+  let enabled=true;
+  const useNavigationStore={setState:state=>{enabled=state.analyticsEnabled;}};
+  const service=load('navigation-preferences',{require(name){
+    if(name==='react-native')return {Platform:{OS:'ios'}};
+    if(name==='expo-secure-store')return {setItemAsync:async()=>{throw Error('full');}};
+    return {useNavigationStore};
+  }});
+  await assert.rejects(service.saveAnalyticsConsent(false),/full/);
+  assert.equal(enabled,false);
+  await assert.rejects(service.saveAnalyticsConsent(true),/full/);
+  assert.equal(enabled,false);
 });

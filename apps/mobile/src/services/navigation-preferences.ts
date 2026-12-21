@@ -2,12 +2,21 @@ import { Platform } from 'react-native';
 import * as SecureStore from 'expo-secure-store';
 import { useNavigationStore } from '../store/useNavigationStore';
 
+const consentKey = 'baser.journey.consent.v1';
+export async function saveAnalyticsConsent(enabled: boolean) {
+  if (!enabled) useNavigationStore.setState({analyticsEnabled:false});
+  const value = enabled ? '1' : '0';
+  if (Platform.OS === 'web') window.localStorage.setItem(consentKey,value);
+  else await SecureStore.setItemAsync(consentKey,value);
+  if (enabled) useNavigationStore.setState({analyticsEnabled:true});
+}
+
 const key = 'baser.navigation.settings.v1';
 type Preferences = Pick<ReturnType<typeof useNavigationStore.getState>,
-  'language' | 'isHighContrast' | 'routeTypePreference' | 'favorites' | 'analyticsEnabled'>;
+  'language' | 'isHighContrast' | 'routeTypePreference' | 'favorites'>;
 
-function encode({ language, isHighContrast, routeTypePreference, favorites, analyticsEnabled }: Preferences) {
-  return JSON.stringify({ language, isHighContrast, routeTypePreference, favorites, analyticsEnabled });
+function encode({ language, isHighContrast, routeTypePreference, favorites }: Preferences) {
+  return JSON.stringify({ language, isHighContrast, routeTypePreference, favorites });
 }
 
 let ready: Promise<void> | undefined;
@@ -18,15 +27,15 @@ export function loadNavigationPreferences() {
 async function initialize() {
   let timer: ReturnType<typeof setTimeout> | undefined;
   try {
-    const raw = Platform.OS === 'web' ? window.localStorage.getItem(key)
-      : await Promise.race([SecureStore.getItemAsync(key), new Promise<null>(resolve => {
-        timer = setTimeout(() => resolve(null), 1500);
-      })]);
+    const [raw, consent] = Platform.OS === 'web'
+      ? [window.localStorage.getItem(key),window.localStorage.getItem(consentKey)]
+      : await Promise.race([Promise.all([SecureStore.getItemAsync(key),SecureStore.getItemAsync(consentKey)]),
+        new Promise<[null,null]>(resolve => { timer = setTimeout(() => resolve([null,null]),1500); })]);
+    if (consent === '1') useNavigationStore.setState({analyticsEnabled:true});
     if (raw) {
       const data = JSON.parse(raw);
       const saved: Partial<Preferences> = {};
       if (data.language === 'ar' || data.language === 'en') saved.language = data.language;
-      if (data.analyticsEnabled === true) saved.analyticsEnabled = true;
       if (typeof data.isHighContrast === 'boolean') saved.isHighContrast = data.isHighContrast;
       if (['safe_accessible','wheelchair','blind_friendly','fastest'].includes(data.routeTypePreference)) {
         saved.routeTypePreference = data.routeTypePreference;

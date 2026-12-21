@@ -164,7 +164,10 @@ export default function EmergencyScreen() {
       ) : null}
       {terminal ? <PrimaryButton theme={theme} title={ar ? 'طلب مساعدة جديد' : 'New help request'} accessibilityLabel={ar ? 'بدء طلب جديد' : 'Start a new request'} onPress={newRequest} disabled={busy} /> : null}
       {receipt && !terminal ? <Text style={[styles.sosDescription, { color: theme.textMuted }]}>{ar ? 'عند العودة إلى الرئيسية، يتوقف الاهتزاز ويبقى طلب المساعدة مفتوحًا.' : 'Returning home stops the haptic alert; the help request remains open.'}</Text> : null}
-      <PrimaryButton theme={theme} title={ar ? 'العودة إلى الرئيسية' : 'Return home'} accessibilityLabel={receipt && !terminal ? (ar ? 'العودة إلى الرئيسية دون إلغاء الطلب' : 'Return home without cancelling') : (ar ? 'العودة إلى الرئيسية' : 'Return home')} onPress={() => router.replace('/home')} variant="ghost" disabled={busy} />
+      <PrimaryButton theme={theme} title={ar ? 'العودة إلى الرئيسية' : 'Return home'} accessibilityLabel={receipt && !terminal ? (ar ? 'العودة إلى الرئيسية دون إلغاء الطلب' : 'Return home without cancelling') : (ar ? 'العودة إلى الرئيسية' : 'Return home')} onPress={() => {
+        useNavigationStore.getState().stopNavigation();
+        router.replace('/home');
+      }} variant="ghost" disabled={busy} />
     </ScreenShell>
   );
 }

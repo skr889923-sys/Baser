@@ -166,7 +166,10 @@ export default function ReportScreen() {
       <PrimaryButton theme={theme} title={language === 'ar' ? 'بلاغ آخر' : 'Another report'} accessibilityLabel={language === 'ar' ? 'إنشاء بلاغ آخر' : 'Create another report'} onPress={startNewReport} disabled={loading} />
       {journey && router.canGoBack() && <PrimaryButton theme={theme} title={language === 'ar' ? 'العودة للرحلة' : 'Back to trip'}
         accessibilityLabel={language === 'ar' ? 'العودة للرحلة' : 'Back to trip'} onPress={() => router.back()} />}
-      <PrimaryButton theme={theme} title={language === 'ar' ? 'العودة إلى الرئيسية' : 'Return home'} accessibilityLabel={language === 'ar' ? 'العودة إلى الرئيسية' : 'Return home'} onPress={() => router.replace('/home')} variant="secondary" />
+      <PrimaryButton theme={theme} title={language === 'ar' ? 'العودة إلى الرئيسية' : 'Return home'} accessibilityLabel={language === 'ar' ? 'العودة إلى الرئيسية' : 'Return home'} onPress={() => {
+        useNavigationStore.getState().stopNavigation();
+        router.replace('/home');
+      }} variant="secondary" />
     </ScreenShell>
   );
 

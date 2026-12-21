@@ -15,14 +15,33 @@ export function supportsVoiceInput() {
 
 // The OS recognizer and its event stream are shared by all screens.
 let owner: AbortSignal | undefined;
+let shutdown: Promise<void> | undefined;
+
+// Native abort returns before its final events. Drain them before registering
+// listeners for another press, even when recognition reports inactive early.
+function drain(native: Speech, abort: boolean) {
+  return new Promise<void>(resolve => {
+    const listener = native.ExpoSpeechRecognitionModuleEmitter.addListener('end',release);
+    const timer = setTimeout(release,1500);
+    function release() {
+      clearTimeout(timer);
+      listener.remove();
+      resolve();
+    }
+    if (abort) {
+      try { native.ExpoSpeechRecognitionModule.abort(); } catch { release(); }
+    }
+  });
+}
 export function listenOnce(language: 'ar' | 'en', signal: AbortSignal, deliver: (result: VoiceInput) => void) {
   if (signal.aborted) return;
   if (!speech || owner || !supportsVoiceInput()) return deliver({ error: 'unavailable' });
-  const { ExpoSpeechRecognitionModule: engine, ExpoSpeechRecognitionModuleEmitter: events } = speech;
+  const native = speech;
+  const { ExpoSpeechRecognitionModule: engine, ExpoSpeechRecognitionModuleEmitter: events } = native;
   owner = signal;
   const subscriptions: { remove(): void }[] = [];
   let started = false, armed = false, finished = false;
-  let timeout: ReturnType<typeof setTimeout> | undefined;
+  let timeout = setTimeout(() => finish({error:'unavailable'}),30000);
   const cancel = () => finish();
   function finish(result?: VoiceInput, ended = false) {
     if (finished) return;
@@ -30,15 +49,15 @@ export function listenOnce(language: 'ar' | 'en', signal: AbortSignal, deliver: 
     clearTimeout(timeout);
     signal.removeEventListener('abort', cancel);
     subscriptions.forEach(sub => sub.remove());
-    if (started && !ended) {
-      try { engine.abort(); } catch { /* The native session may already be closed. */ }
-    }
+    if (started && !ended) shutdown = drain(native, !result || 'error' in result);
     owner = undefined;
     if (result && !signal.aborted && AppState.currentState === 'active') deliver(result);
     else if (!signal.aborted && result) deliver({error: 'unavailable'});
   }
   signal.addEventListener('abort', cancel, { once: true });
   async function begin() {
+    if (shutdown) await shutdown;
+    if (finished) return;
     const permission = await engine.requestPermissionsAsync();
     if (finished) return;
     if (!permission.granted) return finish({ error: 'denied' });
@@ -55,6 +74,7 @@ export function listenOnce(language: 'ar' | 'en', signal: AbortSignal, deliver: 
       finish({error: error === 'not-allowed' ? 'denied' : error === 'no-speech' ? 'empty' : 'unavailable'});
     }));
     subscriptions.push(events.addListener('end', () => finish({ error: 'empty' }, true)));
+    clearTimeout(timeout);
     timeout = setTimeout(() => finish({error: 'empty'}), 12000);
     started = true;
     engine.start({
