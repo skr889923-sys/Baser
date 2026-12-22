@@ -226,7 +226,7 @@ function ScannerSession() {
               : (ar ? 'تعذّر التحقق من الموقع' : 'Could not verify this location')}
           </Text>
           <Text style={[styles.intro, { color: theme.textMuted }]}>
-            {result.state !== 'offline' ? (ar ? 'امسح ملصقًا مسجّلًا في تطبيق بصيرة لتحديد نقطة البداية.' : 'Scan a registered Baseera tag to set your starting point.')
+            {result.state !== 'offline' ? (ar ? 'امسح ملصقًا مسجّلًا في تطبيق بصير لتحديد نقطة البداية.' : 'Scan a registered Baser tag to set your starting point.')
               : (ar ? 'تمت قراءة الرمز. تحقّق من الاتصال ثم أعد المسح.' : 'The code was read. Check your connection and scan again.')}
           </Text>
           <PrimaryButton theme={theme} title={ar ? 'إعادة المسح' : 'Scan again'} accessibilityLabel={ar ? 'إعادة المسح' : 'Scan again'} onPress={reset} />

@@ -103,7 +103,7 @@ class NavigationService {
   public async announceArrival(isAr: boolean = true): Promise<void> {
     const text = isAr 
       ? guidanceAr.arrival
-      : 'You have successfully arrived at your destination. Thank you for using Baseera.';
+      : 'You have successfully arrived at your destination. Thank you for using Baser.';
     
     void HapticsService.trigger('arrived');
     await VoiceService.speak(text, isAr ? 'ar' : 'en', 'navigation.arrival');

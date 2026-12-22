@@ -1,3 +1,4 @@
+import { fieldReadOnly } from '../lib/field-mode';
 import { randomUUID } from 'expo-crypto';
 import { supabase } from '../lib/supabase';
 import { useNavigationStore } from '../store/useNavigationStore';
@@ -16,6 +17,6 @@ async function send(outcome: Outcome) {
 }
 
 export function subscribeToJourneys() {
-  if (__DEV__ || process.env.EXPO_PUBLIC_WALKING_PILOT === '1') return;
+  if (fieldReadOnly || __DEV__ || process.env.EXPO_PUBLIC_WALKING_PILOT === '1') return;
   return useNavigationStore.subscribe(observeJourney(result => { void send(result); }, randomUUID));
 }

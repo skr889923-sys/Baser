@@ -1,3 +1,4 @@
+import { fieldReadOnly } from '../lib/field-mode';
 import { Building, NavigationPoint, Route, RouteStep, QRCode } from '@baser/types';
 import { supabase } from '../lib/supabase';
 
@@ -57,6 +58,7 @@ class SupabaseService {
   }
 
   public async logQRScan(content: string): Promise<void> {
+    if (fieldReadOnly) return;
     const { error } = await supabase.rpc('record_qr_scan', { qr_content: content });
     // Scan telemetry must not prevent valid positioning, and must never change a QR binding.
     if (error) console.warn('[SupabaseService] QR scan could not be recorded');

@@ -3,7 +3,7 @@ import tsParser from '@typescript-eslint/parser';
 import globals from 'globals';
 
 export default [
-  { ignores: ['**/node_modules/**', '**/.next/**', '**/dist/**', '**/.expo/**', '.test-build/**', '**/next-env.d.ts', 'test_supabase*.js', 'test-insert.js'] },
+  { ignores: ['**/node_modules/**', '**/.next/**', '**/dist/**', '**/.expo/**', '.test-build/**', 'build/**', '**/next-env.d.ts', 'test_supabase*.js', 'test-insert.js'] },
   js.configs.recommended,
   {
     files: ['**/*.{js,cjs,mjs,ts,tsx}'],

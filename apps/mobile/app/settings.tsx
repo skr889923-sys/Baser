@@ -1,3 +1,4 @@
+import { fieldReadOnly } from '../src/lib/field-mode';
 import { guidanceAr } from '@baser/navigation';
 import React, { useEffect } from 'react';
 import { StyleSheet, View } from 'react-native';
@@ -132,14 +133,16 @@ export default function SettingsScreen() {
         accessibilityLabel={language === 'ar' ? `وضع التباين العالي: ${isHighContrast ? 'نشط' : 'غير نشط'}` : `High contrast mode: ${isHighContrast ? 'On' : 'Off'}`}
       />
 
-      <ActionTile theme={theme} label="STAT" compact selected={analyticsEnabled}
+      {fieldReadOnly ? <Text style={{color:theme.text,fontSize:17}}>
+        {language === 'ar' ? 'مشاركة الرحلات معطّلة في نسخة الاختبار.' : 'Journey sharing is disabled in this test build.'}
+      </Text> : <ActionTile theme={theme} label="STAT" compact selected={analyticsEnabled}
         title={language === 'ar' ? 'مشاركة إحصاءات الرحلات' : 'Share journey statistics'}
         subtitle={language === 'ar'
           ? (analyticsEnabled ? 'مفعّلة. ' : 'متوقفة. ') + 'مشاركة نوع الإرشاد والنتيجة والمدة ورقم الخطوة عند الانتهاء، دون الموقع أو الصوت. يسري التفعيل على الرحلات القادمة.'
           : (analyticsEnabled ? 'On. ' : 'Off. ') + 'Share mode, outcome, duration and final step for future journeys. No locations or audio.'}
         accessibilityLabel={language === 'ar' ? 'مشاركة إحصاءات الرحلات، ' + (analyticsEnabled ? 'مفعلة' : 'متوقفة') + '، نوع الإرشاد والنتيجة والمدة ورقم الخطوة فقط'
           : 'Share mode, outcome, duration and final step. ' + (analyticsEnabled ? 'On' : 'Off')}
-        disabled={savingConsent} onPress={()=>void share(!analyticsEnabled)} />
+        disabled={savingConsent} onPress={()=>void share(!analyticsEnabled)} />}
       {!!consentError && <>
         <Text accessibilityRole="alert" style={{color:theme.warning,fontSize:16}}>{consentError}</Text>
         <PrimaryButton theme={theme} title={language==='ar'?'إعادة حفظ إيقاف المشاركة':'Retry saving opt-out'}

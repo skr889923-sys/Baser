@@ -1,3 +1,5 @@
+import { fieldReadOnly } from '../lib/field-mode';
+import { Platform, View } from 'react-native';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import MapView, { Marker, Polyline } from 'react-native-maps';
 import type { Position } from '@baser/navigation';
@@ -21,6 +23,21 @@ export default function MapWrapper({ location, destination, segments }: Props) {
   const { latitude, longitude } = destination;
   const target = latitude != null && Number.isFinite(latitude) && Math.abs(latitude) <= 90
     && longitude != null && Number.isFinite(longitude) && Math.abs(longitude) <= 180 ? { latitude, longitude } : null;
+  // This Android build has no Google Maps key. Avoid mounting the native map.
+  if (fieldReadOnly && Platform.OS === 'android') {
+    return <View style={{ flex: 1, justifyContent: 'center', padding: 18, backgroundColor: '#102729' }}>
+      <AppText style={{ color: '#fff', textAlign: 'center', fontWeight: '700', fontSize: 20 }}>
+        {ar ? destination.name_ar : destination.name_en}
+      </AppText>
+      <AppText style={{ color: '#d6efeb', textAlign: 'center', fontSize: 16, marginVertical: 8 }}>
+        {ar ? 'الخريطة المرئية غير متاحة في نسخة الاختبار. تابع التعليمات الصوتية والنصية.' :
+          'Map unavailable in this test build. Follow the spoken and written instructions.'}
+      </AppText>
+      {target && <AppText style={{ color: '#fff', textAlign: 'center', writingDirection: 'ltr' }}>
+        {target.latitude.toFixed(5)}, {target.longitude.toFixed(5)}
+      </AppText>}
+    </View>;
+  }
   const center = lines[0]?.[0] ?? location?.coords ?? target;
   if (!center) return <AppText style={{ color: '#fff', padding: 16 }}>{ar ? 'إحداثيات الخريطة غير متاحة.' : 'Map coordinates unavailable.'}</AppText>;
   return <MapView ref={map} onMapReady={() => setReady(true)} style={{ width: '100%', height: '100%' }}

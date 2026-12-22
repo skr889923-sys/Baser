@@ -1,7 +1,7 @@
 {
-  "name": "بصيرة | لوحة الإدارة",
-  "short_name": "Baseera Admin",
-  "description": "إدارة خرائط ومسارات ورموز QR وبلاغات نظام بصيرة.",
+  "name": "بصير | لوحة الإدارة",
+  "short_name": "Baser Admin",
+  "description": "إدارة خرائط ومسارات ورموز QR وبلاغات نظام بصير.",
   "dir": "rtl",
   "lang": "ar",
   "start_url": "/",

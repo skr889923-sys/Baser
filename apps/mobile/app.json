@@ -1,6 +1,6 @@
 {
   "expo": {
-    "name": "Baseera",
+    "name": "Baser",
     "slug": "baser",
     "version": "1.0.0",
     "orientation": "portrait",
@@ -11,6 +11,9 @@
     },
     "ios": {
       "supportsTablet": true,
+      "infoPlist": {
+        "NSPhotoLibraryUsageDescription": "تدعم مكتبة الملفات في بصير قراءة الصور التي تسمح بالوصول إليها. يمكنك رفض الإذن، فمسح رموز المواقع بالكاميرا لا يتطلب الوصول إلى مكتبة الصور."
+      },
       "bundleIdentifier": "com.baser.app"
     },
     "android": {
@@ -25,22 +28,22 @@
       [
         "expo-camera",
         {
-          "cameraPermission": "يستخدم تطبيق بصيرة الكاميرا لقراءة ملصق الموقع وتحديد نقطة بداية المسار.",
+          "cameraPermission": "يستخدم تطبيق بصير الكاميرا لقراءة ملصق الموقع وتحديد نقطة بداية المسار.",
           "recordAudioAndroid": false
         }
       ],
       [
         "expo-location",
         {
-          "locationAlwaysAndWhenInUsePermission": "Allow Baseera to use your location to find nearby places and include your location in help requests and reports."
+          "locationAlwaysAndWhenInUsePermission": "Allow Baser to use your location to find nearby places and include your location in help requests and reports."
         }
       ],
-      ["expo-av", { "microphonePermission": "يستخدم بصيرة الميكروفون عند طلبك البحث أو التحكم بالصوت." }],
+      ["expo-av", { "microphonePermission": "يستخدم بصير الميكروفون عند طلبك البحث أو التحكم بالصوت." }],
       [
         "expo-speech-recognition",
         {
-          "microphonePermission": "يستخدم بصيرة الميكروفون عند طلبك البحث أو التحكم بالصوت.",
-          "speechRecognitionPermission": "يحوّل بصيرة كلامك إلى نص للبحث عن وجهة وفهم أوامر الرحلة."
+          "microphonePermission": "يستخدم بصير الميكروفون عند طلبك البحث أو التحكم بالصوت.",
+          "speechRecognitionPermission": "يحوّل بصير كلامك إلى نص للبحث عن وجهة وفهم أوامر الرحلة."
         }
       ],
       "expo-secure-store"

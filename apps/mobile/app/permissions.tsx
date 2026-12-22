@@ -75,8 +75,8 @@ export default function PermissionsScreen() {
         title={language === 'ar' ? 'فعّل أدوات الملاحة' : 'Enable navigation tools'}
         subtitle={
           language === 'ar'
-            ? 'اختر الصلاحيات التي تريد منحها لتطبيق بصيرة. يمكنك المتابعة وتفعيلها عند الحاجة.'
-            : 'Choose which permissions to grant Baseera. You can also continue and grant them later.'
+            ? 'اختر الصلاحيات التي تريد منحها لتطبيق بصير. يمكنك المتابعة وتفعيلها عند الحاجة.'
+            : 'Choose which permissions to grant Baser. You can also continue and grant them later.'
         }
         code="PERM"
       />

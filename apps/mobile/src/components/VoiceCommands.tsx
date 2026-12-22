@@ -4,20 +4,22 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { useNavigationStore } from '../store/useNavigationStore';
 import VoiceService from '../services/VoiceService';
-import { listenOnce, supportsVoiceInput } from '../services/voice-input';
+import { budget, clearTransfer, runTurns, takeTransfer, transfer, type TurnBudget } from '../services/voice-turns';
+import HapticsService from '../services/HapticsService';
+import { listenOnce, supportsVoiceInput, type VoiceInput } from '../services/voice-input';
 import { parseCommand, type VoiceContext } from '../services/voice-commands';
 import { getInterfaceTheme } from './BlindInterface';
 import { AppText as Text } from './Typography';
 
 type Props =
   | { screen: 'home' }
-  | { screen: 'destination'; search: (query: string) => void }
+  | { screen: 'destination'; initial: string; search: (query: string) => Promise<void>; choose: (kind: 'next' | 'previous' | 'open') => Promise<void> | undefined }
   | { screen: 'emergency'; confirm: () => void }
-  | { screen: 'navigation'; lost: () => void; report: () => void; stairs: () => string; repeat: () => void; stop: () => void; remaining: () => string; help: () => void };
+  | { screen: 'navigation'; lost: () => void; report: () => void; stairs: () => string; repeat: () => Promise<void> | undefined; stop: () => void; remaining: () => string; help: () => void };
 
 const hints: Record<VoiceContext, [string, string]> = {
   home: ['قل «أين أنا؟» أو «أريد الذهاب إلى المكتبة» أو «أحتاج إلى مساعدة».', 'Say “Where am I?”, “Go to the library” or “I need help”.'],
-  destination: ['قل اسم الوجهة للبحث عنها.', 'Say a destination name to search.'],
+  destination: ['قل اسم الوجهة، ثم «التالية» أو «السابقة» أو «افتح النتيجة».', 'Say a destination, then “Next”, “Previous” or “Open result”.'],
   navigation: ['قل «ضعت» أو «بلّغ عن عائق» أو «فيه درج بالطريق؟» أو «أعد التعليمات» أو «كم تبقى للوصول؟» أو «أوقف الرحلة» أو «أحتاج إلى مساعدة».', 'Say “I am lost”, “Report obstacle”, “Are there stairs?”, “Repeat instructions”, “How far?”, “Stop navigation” or “I need help”.'],
   emergency: ['للإرسال، اضغط زر الميكروفون ثم قل «أكّد طلب المساعدة».', 'To send, press the microphone and say “Confirm help request”.'],
 };
@@ -28,87 +30,156 @@ export function VoiceCommands(props: Props) {
   const theme = getInterfaceTheme(useNavigationStore(state => state.isHighContrast));
   const [available, setAvailable] = useState(false);
   const [listening, setListening] = useState(false);
+  const [multiple, setMultiple] = useState(false);
+  const [pending, setPending] = useState(false);
   const [message, setMessage] = useState('');
   const session = useRef<AbortController | null>(null);
   const latest = useRef(props);
   latest.current = props;
+  const language = ar ? 'ar' : 'en';
+  const hint = hints[props.screen][ar ? 0 : 1];
+  const cancel = () => session.current?.abort();
+
   useEffect(() => setAvailable(supportsVoiceInput()), []);
   useFocusEffect(useCallback(() => {
     setMessage('');
-    const cancel = () => session.current?.abort();
-    const listener = AppState.addEventListener('change', state => { if (state === 'background' || (Platform.OS !== 'ios' && state !== 'active')) cancel(); });
+    const listener = AppState.addEventListener('change', state => {
+      if (state === 'background' || (Platform.OS !== 'ios' && state !== 'active')) {
+        clearTransfer();
+        cancel();
+      }
+    });
     return () => { listener.remove(); cancel(); };
   }, [ar]));
+
+  const initial = props.screen === 'destination' ? props.initial : '';
+  useEffect(() => {
+    if (!initial || latest.current.screen !== 'destination') return;
+    const turns = takeTransfer(initial, language, VoiceService.revision);
+    const reply = latest.current.search(initial);
+    if (turns && supportsVoiceInput() && AppState.currentState === 'active') begin(turns, reply);
+  }, [initial, language]);
+
   if (!available) return Platform.OS === 'web' ? null : (
     <Text style={[styles.notice, { color: theme.textSoft }]}>
       {ar ? 'التعرّف الصوتي غير متاح على هذا الجهاز. استخدم الأزرار.' : 'Speech recognition unavailable on this device. Use the buttons.'}
     </Text>
   );
 
-  const hint = hints[props.screen][ar ? 0 : 1];
   const title = listening ? (ar ? 'جارٍ الاستماع… اضغط للإلغاء' : 'Listening… Tap to cancel')
+    : pending ? (ar ? 'إنهاء الجلسة الصوتية' : 'End voice session')
     : props.screen === 'destination' ? (ar ? 'البحث بالصوت' : 'Voice search')
     : props.screen === 'emergency' ? (ar ? 'التأكيد بالصوت' : 'Confirm by voice')
     : (ar ? 'أمر صوتي' : 'Voice command');
-  const announce = (text: string) => {
-    setMessage(text);
-    void VoiceService.speak(text, ar ? 'ar' : 'en');
-  };
 
-  function toggle() {
-    if (session.current) { session.current.abort(); return; }
-    const current = VoiceService.beginListening();
-    session.current = current;
+  function announce(text: string) {
+    setMessage(text);
+    return VoiceService.speak(text, language);
+  }
+
+  function respond(result: VoiceInput, turns: TurnBudget) {
+    if ('error' in result) {
+      if (result.error === 'denied') return announce(ar ? 'لم يُسمح باستخدام الميكروفون. يمكنك استخدام الأزرار.' : 'Microphone access denied. Use the buttons instead.');
+      if (result.error === 'unavailable') return announce(ar ? 'تعذّر التعرّف على الصوت. استخدم الأزرار أو حاول مجددًا.' : 'Voice input unavailable. Use the buttons or try again.');
+      return announce(ar ? 'لم أسمع الأمر. حاول مرة أخرى.' : 'No speech detected. Try again.');
+    }
+    const actions = latest.current;
+    const command = parseCommand(result.text, actions.screen);
+    switch (command.kind) {
+      case 'finish':
+        void announce(ar ? 'انتهى الاستماع.' : 'Listening stopped.');
+        return;
+      case 'help':
+        if (actions.screen === 'navigation') actions.help(); else router.push('/emergency');
+        return;
+      case 'locate': router.push('/where-am-i'); return;
+      case 'repeat': return actions.screen === 'navigation' ? actions.repeat() : VoiceService.repeatLastInstruction();
+      case 'search':
+        if (actions.screen === 'destination') return actions.search(command.query);
+        if (actions.screen === 'home') transfer(command.query, language, turns, VoiceService.revision);
+        useNavigationStore.setState({ pendingDestination: command.query });
+        router.push('/destination');
+        return;
+      case 'next': case 'previous': case 'open':
+        if (actions.screen === 'destination') return actions.choose(command.kind);
+        break;
+      case 'confirm': if (actions.screen === 'emergency') actions.confirm(); return;
+      case 'lost': if (actions.screen === 'navigation') actions.lost(); return;
+      case 'report': if (actions.screen === 'navigation') actions.report(); return;
+      case 'stairs': if (actions.screen === 'navigation') return announce(actions.stairs()); break;
+      case 'remaining': if (actions.screen === 'navigation') return announce(actions.remaining()); break;
+      case 'stop': if (actions.screen === 'navigation') actions.stop(); return;
+    }
+    if (actions.screen === 'emergency') return announce(ar ? 'لم يتم تأكيد الطلب بالصوت.' : 'The request was not confirmed by voice.');
+    return announce((ar ? 'لم أفهم الأمر. ' : 'Command not recognized. ') + hint);
+  }
+
+  function begin(turns: TurnBudget, initialReply?: Promise<void>) {
+    if (session.current) { cancel(); return; }
+    const owner = new AbortController();
+    session.current = owner;
     setMessage('');
-    setListening(true);
-    current.signal.addEventListener('abort', () => {
+    setPending(true);
+    setMultiple(turns.remaining > 1 || !!initialReply);
+    const timeout = setTimeout(() => owner.abort(), Math.max(0, turns.expires - Date.now()));
+    owner.signal.addEventListener('abort', () => {
+      clearTimeout(timeout);
       session.current = null;
       setListening(false);
+      setPending(false);
+      setMultiple(false);
     }, { once: true });
-    listenOnce(ar ? 'ar' : 'en', current.signal, result => {
-      current.abort();
-      if ('error' in result) {
-        if (result.error === 'denied') return announce(ar ? 'لم يُسمح باستخدام الميكروفون. يمكنك استخدام الأزرار.' : 'Microphone access denied. Use the buttons instead.');
-        if (result.error === 'unavailable') return announce(ar ? 'تعذّر التعرّف على الصوت. استخدم الأزرار أو حاول مجددًا.' : 'Voice input unavailable. Use the buttons or try again.');
-        return announce(ar ? 'لم أسمع الأمر. حاول مرة أخرى.' : 'No speech detected. Try again.');
-      }
-      const actions = latest.current;
-      const command = parseCommand(result.text, actions.screen);
-      switch (command.kind) {
-        case 'help': return actions.screen === 'navigation' ? actions.help() : router.push('/emergency');
-        case 'locate': return router.push('/where-am-i');
-        case 'repeat': return actions.screen === 'navigation' ? actions.repeat() : VoiceService.repeatLastInstruction();
-        case 'search':
-          if (actions.screen === 'destination') return actions.search(command.query);
-          useNavigationStore.setState({ pendingDestination: command.query });
-          return router.push('/destination');
-        case 'confirm': if (actions.screen === 'emergency') return actions.confirm(); break;
-        case 'lost': if (actions.screen === 'navigation') return actions.lost(); break;
-        case 'report': if (actions.screen === 'navigation') return actions.report(); break;
-        case 'stairs': if (actions.screen === 'navigation') return announce(actions.stairs()); break;
-        case 'remaining': if (actions.screen === 'navigation') return announce(actions.remaining()); break;
-        case 'stop': if (actions.screen === 'navigation') return actions.stop(); break;
-      }
-      if (actions.screen === 'emergency') {
-        return announce(ar ? 'لم يتم تأكيد الطلب بالصوت.' : 'The request was not confirmed by voice.');
-      }
-      announce((ar ? 'لم أفهم الأمر. ' : 'Command not recognized. ') + hint);
-    });
+    const active = () => !owner.signal.aborted && AppState.currentState === 'active';
+    void runTurns(turns, {
+      active, respond, revision: () => VoiceService.revision,
+      hear: () => new Promise(resolve => {
+        const mic = VoiceService.beginListening();
+        const close = () => mic.abort();
+        owner.signal.addEventListener('abort', close, { once: true });
+        mic.signal.addEventListener('abort', () => {
+          owner.signal.removeEventListener('abort', close);
+          setListening(false);
+          resolve(undefined);
+        }, { once: true });
+        listenOnce(language, mic.signal, input => {
+          resolve(input);
+          mic.abort();
+        }, () => {
+          if (!active()) return close();
+          setListening(true);
+          void HapticsService.trigger('continue');
+        });
+      }),
+    }, initialReply).catch(() => {
+      if (active()) setMessage(ar ? 'تعذّر إكمال الجلسة.' : 'Session interrupted.');
+    }).finally(() => owner.abort());
   }
 
   return (
     <View style={styles.group}>
-      <TouchableOpacity onPress={toggle} accessibilityRole="button" accessibilityLabel={title}
+      <TouchableOpacity onPress={() => begin(budget(false))} accessibilityRole="button" accessibilityLabel={title}
         accessibilityHint={listening ? undefined : hint}
         style={[styles.button, { backgroundColor: listening ? theme.accent : theme.accentSoft, borderColor: theme.accent }]}>
         <Ionicons name={listening ? 'stop-circle' : 'mic'} size={24} color={listening ? theme.accentDark : theme.accent} />
         <Text style={[styles.label, { color: listening ? theme.accentDark : theme.text }]}>{title}</Text>
       </TouchableOpacity>
+      {props.screen !== 'emergency' && !pending && Platform.OS !== 'web' && (
+        <TouchableOpacity accessibilityRole="button" style={[styles.button, { borderColor: theme.accent }]}
+          onPress={() => begin(budget(true))}>
+          <Ionicons name="chatbubbles-outline" size={22} color={theme.accent} />
+          <Text style={[styles.label, { color: theme.text }]}>{ar ? 'أوامر متتابعة' : 'Follow-up commands'}</Text>
+        </TouchableOpacity>
+      )}
+      {props.screen !== 'emergency' && Platform.OS !== 'web' && (!pending || multiple) &&
+        <Text style={[styles.notice, { color: theme.textSoft }]}>
+          {ar ? 'حتى ٥ أوامر خلال دقيقة. انتظر الاهتزاز بعد كل رد. قل «أوقف الاستماع» للإنهاء.'
+            : 'Up to 5 commands in one minute. Wait for the vibration after each reply. Say “Stop listening” to finish.'}
+        </Text>}
       {message ? <Text accessibilityLiveRegion="polite" style={[styles.note, { color: theme.text }]}>{message}</Text> : null}
       <Text style={[styles.note, { color: theme.textMuted }]}>{hint}</Text>
       {!listening && <Text style={[styles.notice, { color: theme.textSoft }]}>
         {Platform.OS !== 'web'
-          ? (ar ? 'قد يرسل نظام الهاتف صوتك إلى خدمة التعرّف على الكلام عند الضغط على الميكروفون.' : 'Your device may send audio to its speech service when you press the microphone.')
+          ? (ar ? 'قد يرسل نظام الهاتف صوتك إلى خدمة التعرّف على الكلام أثناء الاستماع.' : 'Your device may send audio to its speech service while listening.')
           : ar ? 'قد يرسل المتصفح صوتك إلى خدمة التعرّف على الكلام.' : 'Your browser may send audio to a speech recognition service.'}
       </Text>}
     </View>

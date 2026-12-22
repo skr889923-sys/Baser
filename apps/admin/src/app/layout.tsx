@@ -4,13 +4,13 @@ import './globals.css';
 import AdminShell from '@/components/AdminShell';
 
 export const metadata: Metadata = {
-  title: 'بصيرة | لوحة الإدارة',
-  description: 'لوحة تحكم بصيرة لإدارة الخرائط، المسارات، رموز QR، البلاغات، والطوارئ.',
+  title: 'بصير | لوحة الإدارة',
+  description: 'لوحة تحكم بصير لإدارة الخرائط، المسارات، رموز QR، البلاغات، والطوارئ.',
   manifest: '/manifest.webmanifest',
-  applicationName: 'Baseera Admin',
+  applicationName: 'Baser Admin',
   appleWebApp: {
     capable: true,
-    title: 'Baseera Admin',
+    title: 'Baser Admin',
     statusBarStyle: 'black-translucent',
   },
   formatDetection: {

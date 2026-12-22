@@ -18,7 +18,7 @@ import {
   surfaceStyle,
 } from '../src/components/BlindInterface';
 
-type CategoryFilter = 'favorites' | 'all' | 'building' | 'restroom' | 'elevator' | 'ramp' | 'services';
+type CategoryFilter = 'waypoints' | 'favorites' | 'all' | 'building' | 'restroom' | 'elevator' | 'ramp' | 'services';
 
 const categories: Array<{ key: CategoryFilter; ar: string; en: string }> = [
   { key: 'all', ar: 'الكل', en: 'All' },
@@ -27,6 +27,7 @@ const categories: Array<{ key: CategoryFilter; ar: string; en: string }> = [
   { key: 'elevator', ar: 'المصاعد', en: 'Elevators' },
   { key: 'restroom', ar: 'دورات المياه', en: 'Restrooms' },
   { key: 'ramp', ar: 'المنحدرات', en: 'Ramps' },
+  { key: 'waypoints', ar: 'نقاط التوجيه', en: 'Waypoints' },
   { key: 'services', ar: 'الخدمات', en: 'Services' },
 ];
 
@@ -54,6 +55,8 @@ export default function DestinationScreen() {
   const [error, setError] = useState('');
 
   const request = useRef(0);
+  const [cursor, setCursor] = useState<number | null>(null);
+  const list = useRef<FlatList<LocatedPoint>>(null);
   useFocusEffect(useCallback(() => () => setVoiceSearch(false), []));
   const loadPoints = useCallback(async () => {
     const version = ++request.current;
@@ -86,17 +89,19 @@ export default function DestinationScreen() {
     );
   }, [language]);
 
-  const filteredPoints = useMemo(() => {
-    const query = destinationText(searchQuery);
+  const filterPoints = (text: string, category: CategoryFilter) => {
+    const query = destinationText(text);
     return points.filter(point => {
+      const waypoint = /^(نقطة توجيه [0-9]+|الاتجاه (نحو اليمين|نحو اليسار|الى الامام)|انعطف (يميناً|يساراً))$/.test(point.name_ar.trim());
+      if (waypoint !== (category === 'waypoints')) return false;
       const categoryMatch =
-        selectedCategory === 'all' ||
-        (selectedCategory === 'favorites' && favorites.includes(point.id)) ||
-        (selectedCategory === 'building' && Boolean(point.building_id)) ||
-        (selectedCategory === 'restroom' && point.type === 'restroom') ||
-        (selectedCategory === 'elevator' && point.type === 'elevator') ||
-        (selectedCategory === 'ramp' && point.type === 'ramp') ||
-        (selectedCategory === 'services' && (point.type === 'office' || point.type === 'hall'));
+        category === 'all' || category === 'waypoints' ||
+        (category === 'favorites' && favorites.includes(point.id)) ||
+        (category === 'building' && Boolean(point.building_id)) ||
+        (category === 'restroom' && point.type === 'restroom') ||
+        (category === 'elevator' && point.type === 'elevator') ||
+        (category === 'ramp' && point.type === 'ramp') ||
+        (category === 'services' && (point.type === 'office' || point.type === 'hall'));
 
       const searchable = destinationText([
         point.name_ar,
@@ -108,36 +113,47 @@ export default function DestinationScreen() {
 
       return categoryMatch && (query === '' || searchable.includes(query));
     });
-  }, [points, searchQuery, selectedCategory, favorites]);
-
+  };
+  const filteredPoints = useMemo(() => filterPoints(searchQuery, selectedCategory), [points, searchQuery, selectedCategory]);
   const countText = resultCount(filteredPoints.length, language);
-  const announceResultCount = () => {
-    if (loading || error) {
-      VoiceService.speak(error || (language === 'ar' ? 'جارٍ تحميل الوجهات' : 'Loading destinations'));
-      return;
-    }
-    const first = filteredPoints[0];
-    if (!first) {
-      void VoiceService.speak(language === 'ar' ? guidanceAr.noResults : 'No matching results.', language, 'destination.no_results');
-      return;
-    }
-    const ar = language === 'ar';
-    const firstLabel = ar ? 'النتيجة الأولى' : 'First result';
-    void VoiceService.speakParts([
-      ...(ar ? [{ key: 'destination.results_found', text: 'عثرنا على نتائج مطابقة لبحثك.' }] : []),
-      { text: countText + '.' },
-      ...(voiceSearch ? [
-        { text: filteredPoints.length > 1 ? firstLabel : '' },
-        { key: `point.${first.id}.name`, text: ar ? first.name_ar : first.name_en },
+  const ar = language === 'ar';
+  const announceResults = (results: LocatedPoint[], index?: number) => {
+    if (loading || error) return VoiceService.speak(error || (ar ? 'جارٍ تحميل الوجهات' : 'Loading destinations'), language);
+    if (!results.length) return VoiceService.speak(ar ? guidanceAr.noResults : 'No matching results.', language, 'destination.no_results');
+    const point = index === undefined ? null : results[index];
+    return VoiceService.speakParts([
+      { text: resultCount(results.length, language) + '.' },
+      ...(point ? [
+        { text: results.length > 1 ? (ar ? 'النتيجة رقم ' : 'Result ') + (index! + 1) : '' },
+        { key: `point.${point.id}.name`, text: ar ? point.name_ar : point.name_en },
       ] : []),
     ], language);
   };
-
-  useEffect(() => {
-    if (!voiceSearch || loading) return;
+  function search(query: string) {
+    setSearchQuery(query);
+    setSelectedCategory('all');
     setVoiceSearch(false);
-    announceResultCount();
-  }, [voiceSearch, loading, filteredPoints, error]);
+    const results = filterPoints(query, 'all');
+    setCursor(results.length ? 0 : null);
+    list.current?.scrollToOffset({ offset: 0, animated: false });
+    return announceResults(results, 0);
+  }
+  function choose(kind: 'next' | 'previous' | 'open') {
+    if (cursor === null || !filteredPoints[cursor]) {
+      return VoiceService.speak(ar ? 'ابحث عن وجهة أولًا.' : 'Search for a destination first.', language);
+    }
+    if (kind === 'open') {
+      handleSelectPoint(filteredPoints[cursor]);
+      return;
+    }
+    const index = cursor + (kind === 'next' ? 1 : -1);
+    if (!filteredPoints[index]) return VoiceService.speak(index < 0
+      ? (ar ? 'هذه أول نتيجة.' : 'This is the first result.')
+      : (ar ? 'هذه آخر نتيجة.' : 'This is the last result.'), language);
+    setCursor(index);
+    list.current?.scrollToIndex({ index, viewPosition: 0.4 });
+    return announceResults(filteredPoints, index);
+  }
 
   const handleSelectPoint = (point: NavigationPoint) => {
     VoiceService.stop();
@@ -176,18 +192,16 @@ export default function DestinationScreen() {
           placeholder={language === 'ar' ? 'ابحث عن مبنى أو قاعة أو مكتب…' : 'Search for a building, room or office…'}
           placeholderTextColor={theme.textSoft}
           value={searchQuery}
-          onChangeText={value => { setVoiceSearch(false); setSearchQuery(value); }}
-          onSubmitEditing={announceResultCount}
+          onFocus={() => VoiceService.stop()}
+          onChangeText={value => { setCursor(null); setVoiceSearch(false); setSearchQuery(value); }}
+          onSubmitEditing={() => void announceResults(filteredPoints)}
           returnKeyType="search"
           accessible={true}
           accessibilityLabel={language === 'ar' ? 'حقل البحث عن الوجهة' : 'Destination search field'}
           accessibilityHint={language === 'ar' ? 'اكتب اسم الوجهة ثم اضغط إدخال لسماع عدد النتائج' : 'Type a destination and press enter to hear result count'}
         />
-        <VoiceCommands screen="destination" search={query => {
-          setSearchQuery(query);
-          setSelectedCategory('all');
-          setVoiceSearch(true);
-        }} />
+        <VoiceCommands screen="destination" initial={voiceSearch && !loading ? searchQuery : ''}
+          search={search} choose={choose} />
       </View>
 
       <View style={[styles.categories, { backgroundColor: theme.background }]}>
@@ -203,7 +217,7 @@ export default function DestinationScreen() {
                   borderColor: selected ? theme.accent : theme.borderSoft,
                 },
               ]}
-              onPress={() => setSelectedCategory(category.key)}
+              onPress={() => { VoiceService.stop(); setCursor(null); setSelectedCategory(category.key); }}
               accessible={true}
               accessibilityRole="button"
               accessibilityLabel={language === 'ar' ? `تصنيف ${category.ar}` : `${category.en} category`}
@@ -250,11 +264,14 @@ export default function DestinationScreen() {
         />
       ) : (
         <FlatList
+          ref={list}
+          extraData={cursor}
+          onScrollToIndexFailed={({ index, averageItemLength }) => list.current?.scrollToOffset({ offset: index * averageItemLength })}
           data={filteredPoints}
           keyExtractor={item => item.id}
           contentContainerStyle={[styles.listContainer, { backgroundColor: theme.background }]}
-          renderItem={({ item }) => (
-            <View style={[styles.pointItem, surfaceStyle(theme)]}>
+          renderItem={({ item, index }) => (
+            <View style={[styles.pointItem, surfaceStyle(theme), cursor === index && { borderColor: theme.accent, borderWidth: 2 }]}>
             <TouchableOpacity
               style={{flex: 1, flexDirection: 'row', alignItems: 'center'}}
               onPress={() => handleSelectPoint(item)}
@@ -326,6 +343,7 @@ export default function DestinationScreen() {
               }
               onAction={() => {
                 if (searchQuery || selectedCategory !== 'all') {
+                  setCursor(null);
                   setSearchQuery('');
                   setSelectedCategory('all');
                   return;

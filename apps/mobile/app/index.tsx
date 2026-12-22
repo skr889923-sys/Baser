@@ -22,7 +22,7 @@ export default function WelcomeScreen() {
   const welcome = () => {
     clearTimeout(timer.current);
     void VoiceService.speak(language === 'ar' ? guidanceAr.welcome
-      : 'Welcome to Baseera. Choose a guidance language, then select Start setup.', language, 'onboarding.welcome');
+      : 'Welcome to Baser. Choose a guidance language, then select Start setup.', language, 'onboarding.welcome');
   };
   useEffect(() => {
     timer.current = setTimeout(welcome, 800);
@@ -47,7 +47,7 @@ export default function WelcomeScreen() {
     <ScreenShell highContrast={isHighContrast}>
       <HeroPanel
         theme={theme}
-        eyebrow={language === 'ar' ? 'بصيرة · دليل الحرم' : 'Baseera · Campus guide'}
+        eyebrow={language === 'ar' ? 'بصير · دليل الحرم' : 'Baser · Campus guide'}
         title={language === 'ar' ? 'دليلك الصوتي في الحرم الجامعي' : 'Your voice guide on campus'}
         subtitle={
           language === 'ar'
@@ -95,7 +95,7 @@ export default function WelcomeScreen() {
         theme={theme}
         title={language === 'ar' ? 'ابدأ الإعداد' : 'Start setup'}
         onPress={handleStart}
-        accessibilityLabel={language === 'ar' ? 'ابدأ إعداد تطبيق بصيرة' : 'Start Baseera setup'}
+        accessibilityLabel={language === 'ar' ? 'ابدأ إعداد تطبيق بصير' : 'Start Baser setup'}
         accessibilityHint={language === 'ar' ? 'اضغط مرتين للانتقال إلى شاشة الصلاحيات' : 'Double tap to proceed to permissions'}
       />
       <PrimaryButton theme={theme} variant="ghost" onPress={welcome}

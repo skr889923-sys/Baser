@@ -3,6 +3,7 @@
 import { HelpField, HelpTip } from '@/components/AdminHelp';
 import { qrHelp } from '@/lib/navigation-help';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { printableLabels, locationBatch, renderLabels, type Label } from '@/lib/qr-print';
 import { qrImage } from '@/lib/qr-image';
 import { supabase } from '@/lib/supabase';
 import AdminRecordActions from '@/components/AdminRecordActions';
@@ -12,6 +13,7 @@ import { QrCode, Plus, RefreshCw, Printer } from 'lucide-react';
 export default function QRsPage() {
   const [qrs, setQrs] = useState<(QRCode & {point?: Pick<NavigationPoint, 'name_ar'> | null})[]>([]);
   const [points, setPoints] = useState<NavigationPoint[]>([]);
+  const [buildings, setBuildings] = useState(new Set<string>());
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
@@ -30,19 +32,27 @@ export default function QRsPage() {
   const request = useRef(0);
   const images = useMemo(() => new Map(qrs.map(row => [row.code_content, qrImage(row.code_content)])), [qrs]);
 
+  const labels = useMemo(() => printableLabels(qrs, points, buildings, images), [qrs,points,buildings,images]);
+  const entrances = locationBatch(labels, 'entrance');
+  const halls = locationBatch(labels, 'hall');
+
   const fetchData = async () => {
     const id = ++request.current;
     setLoading(true);
-    const [pointRows, codes] = await Promise.allSettled([
+    const [pointRows, codes, activeBuildings] = await Promise.allSettled([
       supabase.from('navigation_points').select('*').order('name_ar'),
       supabase.from('qr_codes').select('*, point:navigation_points(name_ar)').order('created_at', { ascending: false }),
+      supabase.from('buildings').select('id').eq('is_active', true),
     ]);
     if (id !== request.current) return;
     const pointsOk = pointRows.status === 'fulfilled' && !pointRows.value.error;
     const codesOk = codes.status === 'fulfilled' && !codes.value.error;
+    setBuildings(new Set(activeBuildings.status === 'fulfilled' && !activeBuildings.value.error
+      ? (activeBuildings.value.data || []).map(b => b.id) : []));
     if (pointsOk) setPoints(pointRows.value.data || []);
     if (codesOk) setQrs(codes.value.data || []);
-    setReadError(!codesOk ? 'تعذر تحميل رموز المواقع. أعد تحميل القائمة.'
+    setReadError(activeBuildings.status === 'rejected' || activeBuildings.value.error
+      ? 'تعذّر التحقق من المباني النشطة. أعد تحميل القائمة قبل الطباعة.' : !codesOk ? 'تعذر تحميل رموز المواقع. أعد تحميل القائمة.'
       : !pointsOk ? 'تعذر تحميل النقاط المرتبطة بالرموز. حدّث القائمة قبل التحرير.' : '');
     setLoading(false);
   };
@@ -91,30 +101,30 @@ export default function QRsPage() {
     }
   };
 
-  const handlePrint = (content: string) => {
-    const src = images.get(content);
-    if (!src) return;
+  const handlePrint = async (batch: Label[]) => {
+    if (!batch.length || readError || saving || loading) return;
     const popup = window.open('', '_blank');
     if (!popup) { setPrintError('اسمح بفتح نافذة الطباعة ثم أعد المحاولة.'); return; }
     setPrintError('');
     popup.opener = null;
-    const doc = popup.document;
-    doc.documentElement.lang = 'ar';
-    doc.documentElement.dir = 'rtl';
-    doc.title = 'طباعة ملصق الموقع';
-    doc.body.style.cssText = 'text-align:center;font-family:sans-serif;padding:2rem';
-    const heading = doc.createElement('h1');
-    heading.textContent = 'نظام بصيرة';
-    const label = doc.createElement('p');
-    label.textContent = content;
-    label.dir = 'auto';
-    const picture = doc.createElement('img');
-    picture.width = picture.height = 300;
-    picture.alt = 'رمز الموقع';
-    picture.onload = () => { popup.focus(); popup.print(); };
-    popup.onafterprint = () => popup.close();
-    doc.body.append(heading, picture, label);
-    picture.src = src;
+    try {
+      const pictures = renderLabels(popup.document, batch);
+      await Promise.all(pictures.map(picture => picture.decode()));
+      await popup.document.fonts.ready;
+      const overflow = Array.from(popup.document.querySelectorAll('article')).some(el =>
+        el.scrollHeight > el.clientHeight + 1 || el.scrollWidth > el.clientWidth + 1);
+      if (overflow) {
+        popup.close();
+        setPrintError('يتجاوز نص أحد الملصقات مساحة الطباعة. راجع طول الاسم أو محتوى الرمز.');
+        return;
+      }
+      popup.onafterprint = () => popup.close();
+      popup.focus();
+      popup.print();
+    } catch {
+      popup.close();
+      setPrintError('تعذّر تجهيز صور الملصقات. حدّث البيانات وحاول مرة أخرى.');
+    }
   };
 
   return (
@@ -139,6 +149,19 @@ export default function QRsPage() {
         </div>
       </div>
 
+      {!loading && !readError && (
+        <section aria-label="طباعة مجموعات الملصقات" className="mb-6 rounded-2xl border border-slate-200 bg-white p-5">
+          <div className="flex flex-wrap items-center gap-3">
+            <h2 className="font-bold text-lg text-slate-900">الطباعة على ورق A4</h2>
+            {([['المداخل', entrances], ['القاعات', halls]] as const).map(([title, batch]) =>
+              <button key={title} disabled={saving || !batch.length} onClick={() => void handlePrint(batch)}
+                className="inline-flex items-center gap-2 rounded-xl border border-emerald-700 px-4 py-2 font-bold text-emerald-800 disabled:opacity-40">
+                <Printer size={18} />طباعة {title} ({batch.length})
+              </button>)}
+          </div>
+          <p className="mt-2 text-sm text-slate-600">ستة ملصقات في الصفحة بالحجم الفعلي. راجع نوع النقطة وموضعها قبل التثبيت. تُستبعد نقاط التوجيه المرقّمة والمواقع غير النشطة والخطرة من المجموعتين.</p>
+        </section>
+      )}
       {readError && <p role="alert" className="mb-4 rounded-lg bg-amber-50 p-4 text-amber-900">{readError}</p>}
       {printError && <p role="alert" className="mb-4 text-red-700">{printError}</p>}
       {showForm && (
@@ -201,11 +224,12 @@ export default function QRsPage() {
                 {qr.location_description_ar && <p className="text-sm text-slate-600 mt-2">{qr.location_description_ar}</p>}
                 
                 <div className="mt-auto pt-4 flex flex-wrap items-center gap-2">
-                  <button disabled={!images.get(qr.code_content)} onClick={() => handlePrint(qr.code_content)} className="flex-1 bg-slate-100 text-slate-700 hover:bg-slate-200 py-2 rounded-lg text-sm font-bold flex items-center justify-center gap-2 transition-colors">
+                  <button disabled={saving || !!readError || !labels.some(label => label.code === qr.code_content)}
+                    onClick={() => void handlePrint(labels.filter(label => label.code === qr.code_content))} className="flex-1 bg-slate-100 text-slate-700 hover:bg-slate-200 py-2 rounded-lg text-sm font-bold flex items-center justify-center gap-2 transition-colors">
                     <Printer className="w-4 h-4" />
                     طباعة
                   </button>
-                  <HelpTip title="طباعة ملصق الموقع" text="تفتح نافذة طباعة تحتوي على الرمز ومحتواه. بعد تثبيت الملصق، امسحه بتطبيق بصيرة وتأكد من اسم النقطة." />
+                  <HelpTip title="طباعة ملصق الموقع" text="تفتح نافذة طباعة تحتوي على الرمز ومحتواه. بعد تثبيت الملصق، امسحه بتطبيق بصير وتأكد من اسم النقطة." />
                   <AdminRecordActions table="qr_codes" record={qr} label={qr.code_content} disabled={saving || loading || !!readError} deleteNotice="سيُحذف الرمز وسجل مسحه. تغيير محتواه عند التعديل يتطلب إعادة طباعة الملصق."
                     fields={[{key:'navigation_point_id',label:'نقطة التوجيه',help:qrHelp.point,type:'select',required:true,options:points.filter(point => point.is_active || point.id === qr.navigation_point_id).map(point => [point.id,point.name_ar])},
                       {key:'code_content',label:'محتوى الرمز',help:qrHelp.content,required:true},{key:'location_description_ar',label:'وصف الموقع بالعربية',help:qrHelp.location,type:'textarea',required:true},{key:'location_description_en',label:'وصف الموقع بالإنجليزية',help:qrHelp.location,type:'textarea',required:true}]}

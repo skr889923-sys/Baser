@@ -11,6 +11,7 @@
     "dev:mobile": "npm run start --workspace=apps/mobile",
     "build:admin": "npm run build --workspace=apps/admin",
     "lint": "eslint .",
+    "pilot:check": "tsc -p packages/navigation/tsconfig.test.json && node scripts/check-pilot.cjs",
     "test": "tsc -p packages/navigation/tsconfig.test.json && node --test packages/navigation/test/*.test.cjs apps/admin/test/*.test.cjs apps/mobile/test/*.test.cjs"
   },
   "devDependencies": {

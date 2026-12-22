@@ -1,3 +1,5 @@
+import { fieldReadOnly } from '../src/lib/field-mode';
+import { fieldMessage } from '../src/components/FieldNotice';
 import { VoiceCommands } from '../src/components/VoiceCommands';
 import { guidanceAr } from '@baser/navigation';
 import React, { useCallback, useRef } from 'react';
@@ -22,6 +24,10 @@ export default function HomeScreen() {
       void VoiceService.speak(ar ? 'أُلغيت الرحلة.' : 'Navigation cancelled', language, 'navigation.cancelled');
       return;
     }
+    if (fieldReadOnly) {
+      void VoiceService.speak(fieldMessage(ar), language);
+      return;
+    }
     void VoiceService.speak(ar ? guidanceAr.home
       : 'Home. Scan a location tag or choose a destination. Emergency assistance is at the end of the menu.', language, 'home.intro');
   }, [ar, language]));
@@ -41,9 +47,9 @@ export default function HomeScreen() {
 
   return (
     <ScreenShell highContrast={isHighContrast}>
-      <HeroPanel theme={theme} code="NAV" eyebrow={ar ? 'بصيرة · دليل الحرم' : 'Baseera · Campus guide'}
+      <HeroPanel theme={theme} code="NAV" eyebrow={ar ? 'بصير · دليل الحرم' : 'Baser · Campus guide'}
         title={ar ? 'إلى أين تريد الذهاب؟' : 'Where would you like to go?'}
-        subtitle={ar ? 'ابدأ من ملصق الموقع داخل المبنى، أو ابحث عن وجهتك.' : 'Start at a tag inside the building, or look up your destination.'} />
+        subtitle={fieldReadOnly ? fieldMessage(ar) : ar ? 'ابدأ من ملصق الموقع داخل المبنى، أو ابحث عن وجهتك.' : 'Start at a tag inside the building, or look up your destination.'} />
 
       <VoiceCommands screen="home" />
       <ActionTile featured theme={theme} label="QR" title={ar ? 'امسح رمز الموقع' : 'Scan a location tag'}
@@ -56,14 +62,14 @@ export default function HomeScreen() {
 
       <SectionHeader theme={theme} title={ar ? 'أدوات التنقّل والمساعدة' : 'Navigation and support'} />
       <View style={styles.tools}>
-        {tools.map(tool => <View key={tool.path} style={styles.cell}>
+        {tools.filter(tool => !fieldReadOnly || tool.path !== '/report').map(tool => <View key={tool.path} style={styles.cell}>
           <ActionTile compact theme={theme} label={tool.icon} title={tool.title} subtitle={tool.detail}
             accessibilityLabel={tool.title} accessibilityHint={tool.detail} onPress={() => open(tool.path)} />
         </View>)}
       </View>
-      <ActionTile danger compact theme={theme} label="SOS" title={ar ? 'مساعدة طارئة' : 'Emergency assistance'}
+      {!fieldReadOnly && <ActionTile danger compact theme={theme} label="SOS" title={ar ? 'مساعدة طارئة' : 'Emergency assistance'}
         subtitle={ar ? 'اطلب المساعدة من فريق الأمن.' : 'Open the emergency assistance screen.'}
-        accessibilityLabel={ar ? 'طلب مساعدة طارئة' : 'Emergency assistance'} onPress={() => open('/emergency')} />
+        accessibilityLabel={ar ? 'طلب مساعدة طارئة' : 'Emergency assistance'} onPress={() => open('/emergency')} />}
     </ScreenShell>
   );
 }

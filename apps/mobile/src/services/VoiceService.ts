@@ -7,6 +7,8 @@ class VoiceService {
   private language: Language = 'ar';
   private isMuted = false;
   private current?: AbortController;
+  private generation = 0;
+  get revision() { return this.generation; }
 
   public speak(text: string, language = this.language, key?: string) {
     return this.speakParts([{ text, key }], language);
@@ -68,13 +70,14 @@ class VoiceService {
   }
 
   public stop(): void {
+    this.generation++;
     this.current?.abort();
     this.current = undefined;
   }
 
-  public repeatLastInstruction(): void {
-    if (this.last) void this.speakParts(this.last.parts, this.last.language);
-    else void this.speak(this.language === 'ar' ? 'لا توجد تعليمات سابقة لتكرارها' : 'No previous instructions to repeat.',
+  public repeatLastInstruction() {
+    if (this.last) return this.speakParts(this.last.parts, this.last.language);
+    else return this.speak(this.language === 'ar' ? 'لا توجد تعليمات سابقة لتكرارها' : 'No previous instructions to repeat.',
       this.language, 'navigation.no_previous_instruction');
   }
 

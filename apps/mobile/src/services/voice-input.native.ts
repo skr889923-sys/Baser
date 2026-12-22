@@ -33,7 +33,7 @@ function drain(native: Speech, abort: boolean) {
     }
   });
 }
-export function listenOnce(language: 'ar' | 'en', signal: AbortSignal, deliver: (result: VoiceInput) => void) {
+export function listenOnce(language: 'ar' | 'en', signal: AbortSignal, deliver: (result: VoiceInput) => void, onStart?: () => void) {
   if (signal.aborted) return;
   if (!speech || owner || !supportsVoiceInput()) return deliver({ error: 'unavailable' });
   const native = speech;
@@ -64,7 +64,7 @@ export function listenOnce(language: 'ar' | 'en', signal: AbortSignal, deliver: 
     const state = await engine.getStateAsync();
     if (finished) return;
     if (state !== 'inactive' || AppState.currentState !== 'active') return finish({ error: 'unavailable' });
-    subscriptions.push(events.addListener('start', () => { armed = true; }));
+    subscriptions.push(events.addListener('start', () => { armed = true; onStart?.(); }));
     subscriptions.push(events.addListener('result', (event: {isFinal: boolean; results: { transcript: string }[]}) => {
       if (!armed || !event.isFinal || finished) return;
       const text = event.results[0]?.transcript.trim();

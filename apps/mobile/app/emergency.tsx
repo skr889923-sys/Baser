@@ -1,3 +1,5 @@
+import { fieldReadOnly } from '../src/lib/field-mode';
+import { FieldNotice } from '../src/components/FieldNotice';
 import { VoiceCommands } from '../src/components/VoiceCommands';
 import { guidanceAr } from '@baser/navigation';
 import React, { useEffect, useRef, useState } from 'react';
@@ -14,7 +16,9 @@ import VoiceService from '../src/services/VoiceService';
 import HapticsService from '../src/services/HapticsService';
 import { getInterfaceTheme, HeroPanel, PrimaryButton, ScreenShell, StatusPill, surfaceStyle } from '../src/components/BlindInterface';
 
-export default function EmergencyScreen() {
+export default fieldReadOnly ? FieldNotice : EmergencyScreen;
+
+function EmergencyScreen() {
   const router = useRouter();
   const { language, isHighContrast } = useNavigationStore();
   const ar = language === 'ar';

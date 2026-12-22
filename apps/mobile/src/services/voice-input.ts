@@ -20,7 +20,7 @@ export function supportsVoiceInput() {
 
 export type VoiceInput = { text: string } | { error: 'denied' | 'empty' | 'unavailable' };
 
-export function listenOnce(language: 'ar' | 'en', signal: AbortSignal, deliver: (result: VoiceInput) => void) {
+export function listenOnce(language: 'ar' | 'en', signal: AbortSignal, deliver: (result: VoiceInput) => void, onStart?: () => void) {
   if (signal.aborted) return;
   const Engine = recognizer();
   if (!Engine) return deliver({ error: 'unavailable' });
@@ -55,5 +55,6 @@ export function listenOnce(language: 'ar' | 'en', signal: AbortSignal, deliver: 
       ? 'denied' : error === 'no-speech' ? 'empty' : 'unavailable' });
     engine.onend = () => finish({ error: 'empty' });
     engine.start();
+    if (!done) onStart?.();
   } catch { finish({ error: 'unavailable' }); }
 }

@@ -1,3 +1,5 @@
+import { fieldReadOnly } from '../src/lib/field-mode';
+import { FieldNotice } from '../src/components/FieldNotice';
 import { guidanceAr, segmentReference } from '@baser/navigation';
 import React, { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, StyleSheet, TextInput, View } from 'react-native';
@@ -61,7 +63,9 @@ const reportStatusLabels: Partial<Record<RequestReceipt['status'], { ar: string;
   rejected: { ar: 'لم يُقبل البلاغ', en: 'Report rejected' },
 };
 
-export default function ReportScreen() {
+export default fieldReadOnly ? FieldNotice : ReportScreen;
+
+function ReportScreen() {
   const router = useRouter();
   const { journey } = useLocalSearchParams<{ journey?: string }>();
   const { language, isHighContrast, activeNetwork, activeRoute, currentStepIndex } = useNavigationStore();

@@ -93,7 +93,7 @@ export default function NavigationScreen() {
   const handleRepeat = () => {
     HapticsService.trigger('continue');
     const step = routeSteps[currentStepIndex];
-    if (step) void NavigationService.speakStep(step, language === 'ar');
+    if (step) return NavigationService.speakStep(step, language === 'ar');
   };
 
   const handleSOS = () => {

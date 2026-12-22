@@ -27,7 +27,7 @@ export default function RootLayout() {
   useEffect(() => {
     if (Platform.OS !== 'web') return;
 
-    document.title = language === 'ar' ? 'بصيرة | Baseera' : 'Baseera';
+    document.title = language === 'ar' ? 'بصير | Baser' : 'Baser';
     document.documentElement.lang = language;
     document.documentElement.dir = language === 'ar' ? 'rtl' : 'ltr';
     document.documentElement.style.backgroundColor = theme.background;
@@ -54,11 +54,12 @@ export default function RootLayout() {
       document.head.appendChild(meta);
     };
 
+    ensureHeadLink('icon', '/icons/icon.svg');
     ensureHeadLink('manifest', '/manifest.webmanifest');
     ensureHeadLink('apple-touch-icon', '/icons/icon-192.svg');
     ensureMeta('theme-color', theme.background);
     ensureMeta('apple-mobile-web-app-capable', 'yes');
-    ensureMeta('apple-mobile-web-app-title', 'Baseera');
+    ensureMeta('apple-mobile-web-app-title', 'Baser');
     ensureMeta('apple-mobile-web-app-status-bar-style', 'black-translucent');
 
     const isLocalhost = ['localhost', '127.0.0.1', '::1'].includes(window.location.hostname);
@@ -69,13 +70,13 @@ export default function RootLayout() {
           registrations.forEach(registration => registration.unregister());
         })
         .catch(error => {
-          console.warn('[Baseera Mobile] Service worker cleanup failed:', error);
+          console.warn('[Baser Mobile] Service worker cleanup failed:', error);
         });
     }
 
     if ('serviceWorker' in navigator && process.env.NODE_ENV === 'production' && !isLocalhost) {
       navigator.serviceWorker.register('/sw.js').catch(error => {
-        console.warn('[Baseera Mobile] Service worker registration failed:', error);
+        console.warn('[Baser Mobile] Service worker registration failed:', error);
       });
     }
   }, [language, theme.background]);

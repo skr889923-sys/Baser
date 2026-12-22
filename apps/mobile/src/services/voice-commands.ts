@@ -2,7 +2,7 @@ import { searchText } from '@baser/navigation';
 
 export type VoiceContext = 'home' | 'destination' | 'navigation' | 'emergency';
 export type VoiceCommand =
-  | { kind: 'lost' | 'report' | 'stairs' | 'locate' | 'help' | 'confirm' | 'repeat' | 'remaining' | 'stop' | 'unknown' }
+  | { kind: 'lost' | 'report' | 'stairs' | 'locate' | 'help' | 'confirm' | 'repeat' | 'remaining' | 'stop' | 'finish' | 'next' | 'previous' | 'open' | 'unknown' }
   | { kind: 'search'; query: string };
 
 export function destinationText(value: string) {
@@ -19,6 +19,12 @@ export function parseCommand(input: string, screen: VoiceContext): VoiceCommand 
   if (screen === 'emergency') {
     return /^(?:اكد طلب المساعده|تاكيد طلب المساعده|confirm help request)$/.test(text)
       ? { kind: 'confirm' } : unknown;
+  }
+  if (/^(?:اوقف الاستماع|توقف عن الاستماع|انه الاستماع|خلاص|stop listening|end conversation)$/.test(text)) return { kind: 'finish' };
+  if (screen === 'destination') {
+    if (/^(?:(?:النتيجه )?التالي(?:ه)?|next(?: result)?)$/.test(text)) return { kind: 'next' };
+    if (/^(?:(?:النتيجه )?السابق(?:ه)?|previous(?: result)?)$/.test(text)) return { kind: 'previous' };
+    if (/^(?:افتح (?:النتيجه|التفاصيل)|اعرض التفاصيل|open (?:result|details))$/.test(text)) return { kind: 'open' };
   }
   // Recognition may transcribe the first syllable of أحتاج as يحتاج.
   // Both phrases may open the help screen, neither can confirm a request.

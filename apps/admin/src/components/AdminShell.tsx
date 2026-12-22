@@ -141,13 +141,13 @@ export default function AdminShell({ children }: { children: React.ReactNode }) 
           registrations.forEach(registration => registration.unregister());
         })
         .catch(error => {
-          console.warn('[Baseera Admin] Service worker cleanup failed:', error);
+          console.warn('[Baser Admin] Service worker cleanup failed:', error);
         });
     }
 
     if ('serviceWorker' in navigator && process.env.NODE_ENV === 'production' && !isLocalhost) {
       navigator.serviceWorker.register('/sw.js').catch(error => {
-        console.warn('[Baseera Admin] Service worker registration failed:', error);
+        console.warn('[Baser Admin] Service worker registration failed:', error);
       });
     }
 
@@ -209,7 +209,7 @@ export default function AdminShell({ children }: { children: React.ReactNode }) 
               </span>
             </span>
             <span className="min-w-0">
-              <span className="block truncate text-lg font-black tracking-[-0.03em]">بصيرة</span>
+              <span className="block truncate text-lg font-black tracking-[-0.03em]">بصير</span>
               <span className="mt-1 block truncate text-[11px] font-bold tracking-wide text-[#8bd2cc]">
                 منصة تشغيل الملاحة
               </span>
@@ -331,7 +331,7 @@ export default function AdminShell({ children }: { children: React.ReactNode }) 
               </button>
               <div className="min-w-0">
                 <div className="flex items-center gap-2">
-                  <span className="hidden text-[11px] font-black tracking-wide text-[#23887f] sm:inline">بصيرة /</span>
+                  <span className="hidden text-[11px] font-black tracking-wide text-[#23887f] sm:inline">بصير /</span>
                   <h1 className="truncate text-base font-black tracking-tight text-slate-950 sm:text-lg">
                     {currentPage?.label || 'لوحة التحكم'}
                   </h1>
