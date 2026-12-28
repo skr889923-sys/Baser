@@ -121,3 +121,19 @@ test('browser microphone does not announce listening before recognition starts o
   assert.equal(started,1);
   assert.equal(engine.onstart,null);
 });
+
+test('recognition errors distinguish speech service, microphone, permissions and silence',()=>{
+  for (const [error,expected] of [['network','network'],['audio-capture','microphone'],['language-not-supported','language'],['not-allowed','denied'],['no-speech','empty']]){
+    const {engine,results}=mockInput();
+    engine.onerror({error});
+    assert.equal(results.length,1);
+    assert.equal(results[0].error,expected);
+  }
+});
+
+test('web trial follow-up words are contextual and do not trigger emergency actions',()=>{
+  for (const [text,kind] of [['اللي بعدها','next'],['اللي قبلها','previous'],['وقف الاستماع','finish']]){
+    assert.equal(parseCommand(text,'destination').kind,kind);
+    assert.equal(parseCommand(text,'emergency').kind,'unknown');
+  }
+});

@@ -33,6 +33,12 @@ export function VoiceCommands(props: Props) {
   const [listening, setListening] = useState(false);
   const [multiple, setMultiple] = useState(false);
   const [pending, setPending] = useState(false);
+  const [heard, setHeard] = useState('');
+  useEffect(() => {
+    if (!heard) return;
+    const timeout = setTimeout(() => setHeard(''), 12000);
+    return () => clearTimeout(timeout);
+  }, [heard]);
   const [message, setMessage] = useState('');
   const session = useRef<AbortController | null>(null);
   const latest = useRef(props);
@@ -52,7 +58,7 @@ export function VoiceCommands(props: Props) {
         cancel();
       }
     });
-    return () => { listener.remove(); cancel(); };
+    return () => { listener.remove(); cancel(); setHeard(''); };
   }, [ar]));
 
   const initial = props.screen === 'destination' ? props.initial : '';
@@ -82,10 +88,14 @@ export function VoiceCommands(props: Props) {
 
   function respond(result: VoiceInput, turns: TurnBudget) {
     if ('error' in result) {
+      if (result.error === 'network') return announce(ar ? 'لم يتصل المتصفح بخدمة التعرّف على الكلام. تحقّق من الإنترنت أو استخدم الكتابة.' : 'Speech service unreachable. Check your connection or type instead.');
+      if (result.error === 'microphone') return announce(ar ? 'تعذّر تشغيل الميكروفون. أغلق أي تطبيق يستخدمه ثم حاول مجددًا.' : 'Microphone unavailable. Close other apps using it and try again.');
+      if (result.error === 'language') return announce(ar ? 'لغة التعرّف غير مدعومة في هذا المتصفح. استخدم الكتابة.' : 'Recognition language unavailable. Use typed search.');
       if (result.error === 'denied') return announce(ar ? 'لم يُسمح باستخدام الميكروفون. يمكنك استخدام الأزرار.' : 'Microphone access denied. Use the buttons instead.');
       if (result.error === 'unavailable') return announce(ar ? 'تعذّر التعرّف على الصوت. استخدم الأزرار أو حاول مجددًا.' : 'Voice input unavailable. Use the buttons or try again.');
       return announce(ar ? 'لم أسمع الأمر. حاول مرة أخرى.' : 'No speech detected. Try again.');
     }
+    if (campusWeb) setHeard(result.text.slice(0,140));
     const actions = latest.current;
     const command = parseCommand(result.text, actions.screen);
     switch (command.kind) {
@@ -122,6 +132,7 @@ export function VoiceCommands(props: Props) {
     const owner = new AbortController();
     session.current = owner;
     setMessage('');
+    setHeard('');
     setPending(true);
     setMultiple(turns.remaining > 1 || !!initialReply);
     const timeout = setTimeout(() => owner.abort(), Math.max(0, turns.expires - Date.now()));
@@ -166,6 +177,8 @@ export function VoiceCommands(props: Props) {
         <Ionicons name={listening ? 'stop-circle' : 'mic'} size={24} color={listening ? theme.accentDark : theme.accent} />
         <Text style={[styles.label, { color: listening ? theme.accentDark : theme.text }]}>{title}</Text>
       </TouchableOpacity>
+      {campusWeb && pending && !listening && !message && !heard &&
+        <Text style={[styles.notice,{color:theme.textSoft}]}>{ar ? 'انتظر ظهور «جارٍ الاستماع» قبل الكلام.' : 'Wait for Listening before speaking.'}</Text>}
       {props.screen !== 'emergency' && !pending && (campusWeb || Platform.OS !== 'web') && (
         <TouchableOpacity accessibilityRole="button" accessibilityLabel={ar ? 'أوامر متتابعة' : 'Follow-up commands'} style={[styles.button, { borderColor: theme.accent }]}
           onPress={() => begin(budget(true))}>
@@ -180,6 +193,9 @@ export function VoiceCommands(props: Props) {
             : ar ? 'حتى ٥ أوامر خلال دقيقة. انتظر الاهتزاز بعد كل رد. قل «أوقف الاستماع» للإنهاء.'
             : 'Up to 5 commands in one minute. Wait for the vibration after each reply. Say “Stop listening” to finish.'}
         </Text>}
+      {campusWeb && heard && <Text style={[styles.note,{color:theme.accent}]}>
+        {ar ? 'فهم المتصفح «'+heard+'»' : 'Heard “'+heard+'”'}
+      </Text>}
       {message ? <Text accessibilityLiveRegion="polite" style={[styles.note, { color: theme.text }]}>{message}</Text> : null}
       <Text style={[styles.note, { color: theme.textMuted }]}>{hint}</Text>
       {!listening && <Text style={[styles.notice, { color: theme.textSoft }]}>

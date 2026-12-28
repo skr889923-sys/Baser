@@ -19,7 +19,7 @@ export function supportsVoiceInput() {
   return typeof recognizer() === 'function';
 }
 
-export type VoiceInput = { text: string } | { error: 'denied' | 'empty' | 'unavailable' };
+export type VoiceInput = { text: string } | { error: 'denied' | 'empty' | 'unavailable' | 'network' | 'microphone' | 'language' };
 
 export function listenOnce(language: 'ar' | 'en', signal: AbortSignal, deliver: (result: VoiceInput) => void, onStart?: () => void) {
   if (signal.aborted) return;
@@ -52,8 +52,16 @@ export function listenOnce(language: 'ar' | 'en', signal: AbortSignal, deliver: 
       const text = result[0]?.transcript.trim();
       finish(text ? { text } : { error: 'empty' });
     };
-    engine.onerror = ({ error }) => finish({ error: ['not-allowed', 'service-not-allowed'].includes(error)
-      ? 'denied' : error === 'no-speech' ? 'empty' : 'unavailable' });
+    engine.onerror = ({ error }) => {
+      switch (error) {
+        case 'not-allowed': case 'service-not-allowed': return finish({ error: 'denied' });
+        case 'no-speech': return finish({ error: 'empty' });
+        case 'network': return finish({ error: 'network' });
+        case 'audio-capture': return finish({ error: 'microphone' });
+        case 'language-not-supported': return finish({ error: 'language' });
+        default: return finish({ error: 'unavailable' });
+      }
+    };
     engine.onend = () => finish({ error: 'empty' });
     engine.onstart = () => { if (!done && !signal.aborted) onStart?.(); };
     engine.start();

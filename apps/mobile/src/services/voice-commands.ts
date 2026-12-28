@@ -20,10 +20,10 @@ export function parseCommand(input: string, screen: VoiceContext): VoiceCommand 
     return /^(?:اكد طلب المساعده|تاكيد طلب المساعده|confirm help request)$/.test(text)
       ? { kind: 'confirm' } : unknown;
   }
-  if (/^(?:اوقف الاستماع|توقف عن الاستماع|انه الاستماع|خلاص|stop listening|end conversation)$/.test(text)) return { kind: 'finish' };
+  if (/^(?:اوقف الاستماع|وقف الاستماع|توقف عن الاستماع|انه الاستماع|خلاص|stop listening|end conversation)$/.test(text)) return { kind: 'finish' };
   if (screen === 'destination') {
-    if (/^(?:(?:النتيجه )?التالي(?:ه)?|next(?: result)?)$/.test(text)) return { kind: 'next' };
-    if (/^(?:(?:النتيجه )?السابق(?:ه)?|previous(?: result)?)$/.test(text)) return { kind: 'previous' };
+    if (/^(?:(?:النتيجه )?التالي(?:ه)?|التاليه من فضلك|اللي بعدها|بعدها|next(?: result)?)$/.test(text)) return { kind: 'next' };
+    if (/^(?:(?:النتيجه )?السابق(?:ه)?|اللي قبلها|قبلها|previous(?: result)?)$/.test(text)) return { kind: 'previous' };
     if (/^(?:افتح (?:النتيجه|التفاصيل)|اعرض التفاصيل|open (?:result|details))$/.test(text)) return { kind: 'open' };
   }
   // Recognition may transcribe the first syllable of أحتاج as يحتاج.
