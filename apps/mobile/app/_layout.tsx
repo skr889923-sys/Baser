@@ -93,7 +93,7 @@ export default function RootLayout() {
           style={{backgroundColor:theme.accent, minHeight:46, justifyContent:'center', paddingHorizontal:12}}
           onPress={() => {VoiceService.stop(); router.navigate('/');}}>
           <Text style={{color:theme.buttonText,textAlign:'center',fontSize:16,fontWeight:'700'}}>
-            {language === 'ar' ? 'تجربة ثابتة · العودة إلى سجل الاختبار' : 'Stationary trial · Return to checklist'}
+            {language === 'ar' ? 'تجربة مع مرافق · العودة إلى سجل الاختبار' : 'Supervised trial · Return to checklist'}
           </Text>
         </TouchableOpacity>}
         <Stack

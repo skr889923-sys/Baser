@@ -6,8 +6,8 @@ import VoiceService from '../services/VoiceService';
 import { getInterfaceTheme, HeroPanel, PrimaryButton, ScreenShell } from './BlindInterface';
 
 export function fieldMessage(ar: boolean) {
-  if (campusWeb) return ar ? 'تجربة ويب مع مرافق. ابقَ ثابتًا. الإرشاد وطلبات المساعدة والبلاغات متوقفة.'
-    : 'Web trial with a companion. Stay still. Guidance, help requests and reports are disabled.';
+  if (campusWeb) return ar ? 'تجربة ويب مع مرافق. اختر وجهة لتجربة المشي في الخارج. طلبات المساعدة والبلاغات متوقفة.'
+    : 'Web trial with a companion. Select a destination for an outdoor walk. Help requests and reports are disabled.';
   return ar ? 'نسخة اختبار فقط. لا ترسل طلبات المساعدة أو البلاغات. استعن بالمرافق عند الحاجة.'
     : 'Test build only. Help requests and reports are disabled. Ask your companion for assistance.';
 }

@@ -66,7 +66,7 @@ export default function FieldSession(){
   }
   function sound(){
     if(isMuted)toggleMute();
-    void VoiceService.speak(t('مرحبًا بك في تجربة بصير على الويب. ابقَ ثابتًا مع مرافق. الإرشاد وطلبات المساعدة متوقفة.','Welcome to the Baser web trial. Stay still with a companion. Guidance and help requests are disabled.'),language);
+    void VoiceService.speak(t('مرحبًا بك في تجربة بصير على الويب. اختر وجهتك للمشي مع مرافق في الخارج. طلبات المساعدة متوقفة.','Welcome to the Baser web trial. Choose a destination to walk outdoors with a companion. Help requests are disabled.'),language);
   }
   const links=[
     ['/home',t('الأوامر الصوتية','Voice commands')],['/destination',t('البحث عن وجهة','Find a destination')],
@@ -96,8 +96,9 @@ export default function FieldSession(){
         <button onClick={()=>{VoiceService.stop();setLanguage(ar?'en':'ar');}}>{t('English','العربية')}</button></div>
       <section>
         <h1>{t('جرّب بصير في الحرم الجامعي','Try Baser on campus')}</h1>
-        <p>{t('ابقَ ثابتًا مع مرافق. اختبر الأدوات ثم عُد إلى السجل من الشريط العلوي. إرشاد المشي والطوارئ والبلاغات متوقفة.','Stay still with a companion. Use the top bar to return. Walking guidance, emergency requests and reports are disabled.')}</p>
-        <div className="row"><button className="cta" onClick={sound}>{t('اختبار الصوت','Test sound')}</button>
+        <p>{t('اختر وجهتك ثم اسمح بتحديد موقعك. جرّب المشي في الخارج مع مرافق مبصر وأبقِ الصفحة مفتوحة. الطوارئ والبلاغات متوقفة.','Choose a destination, then allow location. Walk outdoors with a sighted companion and keep this page open. Emergency requests and reports are disabled.')}</p>
+        <button className="cta" style={{width:'100%',marginBottom:12}} onClick={()=>{VoiceService.stop();router.push('/destination');}}>{t('اختر وجهة للمشي بالصوت وGPS','Choose a destination for a GPS voice walk')}</button>
+        <div className="row"><button onClick={sound}>{t('اختبار الصوت','Test sound')}</button>
         <strong role="status">{count===null?t('فحص الدليل…','Checking directory…'):count?t('الدليل متصل · '+count+' نقطة','Online · '+count+' points'):t('الدليل غير متاح','Directory unavailable')}</strong>
         {count===0&&<button onClick={()=>retry(attempt+1)}>{t('إعادة الفحص','Retry')}</button>}</div>
       </section>

@@ -168,7 +168,7 @@ export default function DestinationScreen() {
     <ScreenShell highContrast={isHighContrast} padded={false}>
       <View style={[styles.header, { backgroundColor: theme.background }]}>
         <Text style={[styles.eyebrow, { color: theme.accent }]}>
-          {language === 'ar' ? 'فهرس الوجهات' : 'Destination index'}
+          {campusWeb ? (language === 'ar' ? 'المشي بالصوت وGPS' : 'Voice & GPS walk') : language === 'ar' ? 'فهرس الوجهات' : 'Destination index'}
         </Text>
         <Text style={[styles.title, { color: theme.text }]}>
           {language === 'ar' ? 'إلى أين تريد الذهاب؟' : 'Where do you want to go?'}
@@ -330,7 +330,7 @@ export default function DestinationScreen() {
                   ? (language === 'ar' ? 'اضغط على النجمة بجانب الوجهة لإضافتها إلى المفضلة.' : 'Use the star beside a destination to save it here.')
                   : searchQuery || selectedCategory !== 'all'
                   ? (language === 'ar' ? 'غيّر عبارة البحث أو اعرض جميع التصنيفات.' : 'Change the search phrase or show every category.')
-                  : (language === 'ar' ? 'حدّث قائمة الوجهات أو امسح رمز الموقع لتحديد نقطة البداية.' : 'Refresh campus data or use a QR tag to set your position.')
+                  : campusWeb ? (language === 'ar' ? 'حدّث قائمة الوجهات.' : 'Refresh the directory.') : (language === 'ar' ? 'حدّث قائمة الوجهات أو امسح رمز الموقع لتحديد نقطة البداية.' : 'Refresh campus data or use a QR tag to set your position.')
               }
               actionTitle={
                 searchQuery || selectedCategory !== 'all'

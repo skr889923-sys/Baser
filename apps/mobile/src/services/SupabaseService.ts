@@ -23,6 +23,19 @@ class SupabaseService {
     return (data || []).filter(inActiveBuilding);
   }
 
+  // Read one complete directory without transmitting the browser's location.
+  public async walkDirectory(signal: AbortSignal) {
+    const [points, routes, steps] = await Promise.all([
+      supabase.from('navigation_points').select(pointFields, { count: 'exact' }).eq('is_active', true).abortSignal(signal),
+      supabase.from('routes').select('*', { count: 'exact' }).eq('status', 'active').abortSignal(signal),
+      supabase.from('route_steps').select('*', { count: 'exact' }).abortSignal(signal),
+    ]);
+    for (const result of [points, routes, steps]) {
+      if (result.error || !result.data || result.count !== result.data.length) throw new Error('Incomplete walking directory');
+    }
+    return { points: (points.data as LocatedPoint[]).filter(inActiveBuilding), routes: routes.data as Route[], steps: steps.data as RouteStep[] };
+  }
+
   public async getRoutes(startPointId: string, endPointId: string): Promise<Route[]> {
     const { data, error } = await supabase.from('routes').select('*').eq('status', 'active')
       .eq('start_point_id', startPointId).eq('end_point_id', endPointId);

@@ -1,3 +1,4 @@
+import GpsWalk from '../src/components/GpsWalk';
 import { campusWeb } from '../src/lib/field-mode';
 import { guidanceAr, metersAr } from '@baser/navigation';
 import React, { useEffect, useRef, useState } from 'react';
@@ -84,11 +85,11 @@ export default function DetailsScreen() {
   }, [pointId, startPointId, routeTypePreference, language, attempt]);
 
   if (campusWeb && !loading) {
+    if (point) return <GpsWalk key={point.id} point={point} />;
     const back = language === 'ar' ? 'العودة إلى البحث' : 'Back to search';
     return <ScreenShell highContrast={isHighContrast}>
-      <HeroPanel theme={theme} title={point ? (language === 'ar' ? point.name_ar : point.name_en) : error}
-        eyebrow={language === 'ar' ? 'مطابقة اسم الوجهة' : 'Check the destination name'}
-        subtitle={language === 'ar' ? 'قارن الاسم باللوحة في الموقع وأنت ثابت. لا يبدأ إرشاد المشي في هذه التجربة.' : 'Compare the name with the sign while stationary. Walking guidance is disabled.'} />
+      <HeroPanel theme={theme} title={error} eyebrow={language === 'ar' ? 'المشي بالصوت' : 'Voice walk'}
+        subtitle={language === 'ar' ? 'عد إلى البحث لاختيار وجهة متاحة.' : 'Return to search for an available destination.'} />
       <PrimaryButton theme={theme} title={back} accessibilityLabel={back}
         onPress={() => router.canGoBack() ? router.back() : router.replace('/destination')} />
     </ScreenShell>;
