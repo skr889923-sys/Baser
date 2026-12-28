@@ -214,7 +214,7 @@ function ScannerSession() {
           <StatusPill theme={theme} tone="success" text={campusWeb ? (ar ? 'اسم البطاقة فقط' : 'Card name only') : ar ? 'تم تحديد موقعك' : 'Location identified'} />
           <Text accessibilityRole="header" style={[styles.title, { color: theme.text }]}>{ar ? result.point.name_ar : result.point.name_en}</Text>
           {campusWeb ? <PrimaryButton theme={theme} title={ar ? 'العودة إلى السجل' : 'Return to checklist'}
-            accessibilityLabel={ar ? 'العودة إلى السجل' : 'Return to checklist'} onPress={() => router.replace('/')} /> : <>
+            accessibilityLabel={ar ? 'العودة إلى السجل' : 'Return to checklist'} onPress={() => router.navigate('/')} /> : <>
           <Text style={[styles.intro, { color: theme.textMuted }]}>{ar ? result.point.audio_instruction_ar : result.point.audio_instruction_en}</Text>
           <PrimaryButton theme={theme} title={destinationId ? (ar ? 'اعرض المسار من هنا' : 'Preview route from here') : (ar ? 'اختر وجهتك' : 'Choose a destination')}
             accessibilityLabel={destinationId ? (ar ? 'اعرض المسار من هنا' : 'Preview route from here') : (ar ? 'اختر وجهتك' : 'Choose a destination')}

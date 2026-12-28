@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useState } from 'react';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { useNavigationStore } from '../store/useNavigationStore';
 import { cases, outcomes, parseTrial, trialCsv, type Trial } from '../lib/web-trial';
@@ -16,6 +16,7 @@ function restore(){
 
 export default function FieldSession(){
   const router=useRouter();
+  const formId=React.useId();
   const {language,setLanguage,isHighContrast,isMuted,toggleMute}=useNavigationStore();
   const ar=language==='ar';
   const t=(a:string,b:string)=>ar?a:b;
@@ -31,14 +32,22 @@ export default function FieldSession(){
     setMessage('');
     return ()=>VoiceService.stop();
   },[]));
-  useEffect(()=>{
+  useFocusEffect(React.useCallback(()=>{
     setCap({voice:supportsVoiceInput(),camera:!!navigator.mediaDevices?.getUserMedia,location:!!navigator.geolocation});
     let current=true;
     setCount(null);
     SupabaseService.getNavigationPoints().then(points=>{if(current)setCount(points.length);})
       .catch(()=>{if(current)setCount(0);});
-    return ()=>{current=false;};
-  },[attempt]);
+    const online=()=>retry(value=>value+1);
+    const offline=()=>{ current=false; setCount(0); };
+    window.addEventListener('online',online);
+    window.addEventListener('offline',offline);
+    return ()=>{
+      current=false;
+      window.removeEventListener('online',online);
+      window.removeEventListener('offline',offline);
+    };
+  },[attempt]));
 
   function update(patch:Partial<Trial>){
     memory={...state,...patch};
@@ -108,8 +117,8 @@ export default function FieldSession(){
           <label>{t('الجهاز والمتصفح','Device and browser')}<input placeholder="iPhone · Safari" maxLength={80} value={state.device} onChange={e=>update({device:e.target.value})}/></label>
         </div>
         {cases.map(([id,title,hint,en,desc],i)=><div className="task" key={id}>
-          <div className="row"><label htmlFor={id}>{i+1}. {t(title,en)}</label>
-            <select id={id} value={state.results[id]||''} onChange={e=>update({results:{...state.results,[id]:e.target.value}})}>
+          <div className="row"><label htmlFor={formId+id}>{i+1}. {t(title,en)}</label>
+            <select id={formId+id} value={state.results[id]||''} onChange={e=>update({results:{...state.results,[id]:e.target.value}})}>
               {outcomes.map(([code,a,b])=><option value={code} key={code}>{t(a,b)}</option>)}
             </select></div><p>{t(hint,desc)}</p>
         </div>)}

@@ -91,7 +91,7 @@ export default function RootLayout() {
       <View style={[styles.appFrame, { backgroundColor: theme.background }]}>
         {campusWeb && path !== '/' && <TouchableOpacity accessibilityRole="button"
           style={{backgroundColor:theme.accent, minHeight:46, justifyContent:'center', paddingHorizontal:12}}
-          onPress={() => {VoiceService.stop(); router.replace('/');}}>
+          onPress={() => {VoiceService.stop(); router.navigate('/');}}>
           <Text style={{color:theme.buttonText,textAlign:'center',fontSize:16,fontWeight:'700'}}>
             {language === 'ar' ? 'تجربة ثابتة · العودة إلى سجل الاختبار' : 'Stationary trial · Return to checklist'}
           </Text>
