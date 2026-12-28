@@ -1,3 +1,4 @@
+import { campusWeb } from '../src/lib/field-mode';
 import { metersAr } from '@baser/navigation';
 import { VoiceCommands } from '../src/components/VoiceCommands';
 import React, { useEffect } from 'react';
@@ -31,7 +32,10 @@ function directionCode(direction: string) {
   return 'FWD';
 }
 
-export default function NavigationScreen() {
+import { FieldNotice } from '../src/components/FieldNotice';
+export default campusWeb ? FieldNotice : NavigationScreen;
+
+function NavigationScreen() {
   const router = useRouter();
   const {
     activeRoute,

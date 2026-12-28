@@ -105,3 +105,19 @@ test('dialect and recovery utterances never confirm or submit a request', () => 
   assert.equal(parseCommand('أبغى أروح المكتبة','home').query,'المكتبة');
   assert.equal(parseCommand('عايز أروح المكتبة','home').query,'المكتبة');
 });
+
+test('browser microphone does not announce listening before recognition starts or after cancellation',()=>{
+  let engine,started=0;
+  class Engine {start(){engine=this;}abort(){}}
+  const controller=new AbortController();
+  service('voice-input',{SpeechRecognition:Engine,setTimeout,clearTimeout})
+    .listenOnce('ar',controller.signal,()=>assert.fail(),()=>started++);
+  const startedEvent=engine.onstart;
+  assert.equal(started,0);
+  startedEvent();
+  assert.equal(started,1);
+  controller.abort();
+  startedEvent();
+  assert.equal(started,1);
+  assert.equal(engine.onstart,null);
+});

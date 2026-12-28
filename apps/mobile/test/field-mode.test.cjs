@@ -14,8 +14,8 @@ function load(name, globals) {
   return context.exports;
 }
 
-function client(flag) {
-  const process = { env: { EXPO_PUBLIC_FIELD_READ_ONLY: flag } };
+function client(flag, web) {
+  const process = { env: { EXPO_PUBLIC_FIELD_READ_ONLY: flag, EXPO_PUBLIC_CAMPUS_WEB: web } };
   const mode = load('lib/field-mode', { process });
   const requests = [];
   const { supabase } = load('lib/supabase', {
@@ -54,4 +54,31 @@ test('field builds neither log QR scans nor subscribe to journey outcomes', asyn
   const directory = load('services/SupabaseService', globals).default;
   await directory.logQRScan('test');
   assert.equal(load('services/journey-analytics', globals).subscribeToJourneys(), undefined);
+});
+
+test('web campus export blocks mutations even without the device flag, including QR and journeys', async () => {
+  const {mode, transport, requests} = client('0', '1');
+  assert.equal(mode.campusWeb, true);
+  assert.equal(mode.fieldReadOnly, true);
+  const globals = {require: name => name === '../lib/field-mode' ? mode : {}};
+  await load('services/SupabaseService', globals).default.logQRScan('sample');
+  assert.equal(load('services/journey-analytics', globals).subscribeToJourneys(), undefined);
+  for(const method of ['DELETE','POST','PATCH','PUT']) assert.throws(()=>transport('rpc',{method}),/Read-only/);
+  assert.equal(requests.length,0);
+  transport('points',{method:'GET'});
+  assert.equal(requests.length,1);
+  assert.equal(client('0','0').transport,undefined);
+});
+
+test('trial records accept only known results, export all checks and escape spreadsheet formulas', () => {
+  const {parseTrial,trialCsv,cases}=load('lib/web-trial',{});
+  const state=parseTrial(JSON.stringify({station:' =test',notes:'a"b',results:{gps:'pass',voice:'x',fake:'fail'},lat:50}));
+  assert.deepEqual(Object.keys(state.results),['gps']);
+  assert.equal(state.lat,undefined);
+  const file=trialCsv(state,true,'2026-12-27');
+  assert.equal(file.split('\r\n').length,cases.length+1);
+  assert.ok(file.includes("' =test"));
+  assert.ok(file.includes('a""b'));
+  assert.equal(file.match(/"نجح"/g).length,1);
+  assert.deepEqual(Object.keys(parseTrial('{oops').results),[]);
 });

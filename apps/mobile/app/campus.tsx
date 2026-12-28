@@ -1,3 +1,4 @@
+import { campusWeb } from '../src/lib/field-mode';
 import { campusDestinations, metersAr } from '@baser/navigation';
 import React, { useEffect, useRef, useState } from 'react';
 import { View, TouchableOpacity } from 'react-native';
@@ -13,7 +14,10 @@ import MapWrapper from '../src/components/MapWrapper';
 import { useNavigationStore } from '../src/store/useNavigationStore';
 import { ScreenShell, PrimaryButton, getInterfaceTheme } from '../src/components/BlindInterface';
 
-export default function CampusScreen() {
+import { FieldNotice } from '../src/components/FieldNotice';
+export default campusWeb ? FieldNotice : CampusScreen;
+
+function CampusScreen() {
   const router = useRouter();
   const resume = useLocalSearchParams<{ networkId?: string; goal?: string; roomId?: string }>();
   const { language, isHighContrast, routeTypePreference, setRoutePreference, startNavigation } = useNavigationStore();

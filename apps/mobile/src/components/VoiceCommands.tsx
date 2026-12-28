@@ -1,3 +1,4 @@
+import { campusWeb } from '../lib/field-mode';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { AppState, Platform, StyleSheet, TouchableOpacity, View } from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
@@ -37,7 +38,9 @@ export function VoiceCommands(props: Props) {
   const latest = useRef(props);
   latest.current = props;
   const language = ar ? 'ar' : 'en';
-  const hint = hints[props.screen][ar ? 0 : 1];
+  const hint = campusWeb && props.screen === 'home'
+    ? (ar ? 'قل «ابحث عن البوابة الرئيسية» أو «أين أنا؟».' : 'Say “Search for Main Gate” or “Where am I?”.')
+    : hints[props.screen][ar ? 0 : 1];
   const cancel = () => session.current?.abort();
 
   useEffect(() => setAvailable(supportsVoiceInput()), []);
@@ -60,7 +63,7 @@ export function VoiceCommands(props: Props) {
     if (turns && supportsVoiceInput() && AppState.currentState === 'active') begin(turns, reply);
   }, [initial, language]);
 
-  if (!available) return Platform.OS === 'web' ? null : (
+  if (!available) return Platform.OS === 'web' && !campusWeb ? null : (
     <Text style={[styles.notice, { color: theme.textSoft }]}>
       {ar ? 'التعرّف الصوتي غير متاح على هذا الجهاز. استخدم الأزرار.' : 'Speech recognition unavailable on this device. Use the buttons.'}
     </Text>
@@ -163,16 +166,18 @@ export function VoiceCommands(props: Props) {
         <Ionicons name={listening ? 'stop-circle' : 'mic'} size={24} color={listening ? theme.accentDark : theme.accent} />
         <Text style={[styles.label, { color: listening ? theme.accentDark : theme.text }]}>{title}</Text>
       </TouchableOpacity>
-      {props.screen !== 'emergency' && !pending && Platform.OS !== 'web' && (
-        <TouchableOpacity accessibilityRole="button" style={[styles.button, { borderColor: theme.accent }]}
+      {props.screen !== 'emergency' && !pending && (campusWeb || Platform.OS !== 'web') && (
+        <TouchableOpacity accessibilityRole="button" accessibilityLabel={ar ? 'أوامر متتابعة' : 'Follow-up commands'} style={[styles.button, { borderColor: theme.accent }]}
           onPress={() => begin(budget(true))}>
           <Ionicons name="chatbubbles-outline" size={22} color={theme.accent} />
           <Text style={[styles.label, { color: theme.text }]}>{ar ? 'أوامر متتابعة' : 'Follow-up commands'}</Text>
         </TouchableOpacity>
       )}
-      {props.screen !== 'emergency' && Platform.OS !== 'web' && (!pending || multiple) &&
+      {props.screen !== 'emergency' && (campusWeb || Platform.OS !== 'web') && (!pending || multiple) &&
         <Text style={[styles.notice, { color: theme.textSoft }]}>
-          {ar ? 'حتى ٥ أوامر خلال دقيقة. انتظر الاهتزاز بعد كل رد. قل «أوقف الاستماع» للإنهاء.'
+          {campusWeb ? (ar ? 'حتى ٥ أوامر في دقيقة. انتظر «جارٍ الاستماع» بعد كل رد. قل «أوقف الاستماع» للإنهاء. إذا توقف المتصفح فاضغط زر الصوت مجددًا.'
+            : 'Up to 5 commands in one minute. Wait for Listening. Say “Stop listening” to finish. Tap the microphone again if needed.')
+            : ar ? 'حتى ٥ أوامر خلال دقيقة. انتظر الاهتزاز بعد كل رد. قل «أوقف الاستماع» للإنهاء.'
             : 'Up to 5 commands in one minute. Wait for the vibration after each reply. Say “Stop listening” to finish.'}
         </Text>}
       {message ? <Text accessibilityLiveRegion="polite" style={[styles.note, { color: theme.text }]}>{message}</Text> : null}

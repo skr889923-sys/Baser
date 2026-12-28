@@ -3,6 +3,7 @@ type Recognition = {
   continuous: boolean;
   interimResults: boolean;
   onresult: ((event: { results: ArrayLike<{ isFinal: boolean; 0?: { transcript: string } }> }) => void) | null;
+  onstart: (() => void) | null;
   onend: (() => void) | null;
   onerror: ((event: { error: string }) => void) | null;
   start(): void;
@@ -35,7 +36,7 @@ export function listenOnce(language: 'ar' | 'en', signal: AbortSignal, deliver: 
     clearTimeout(timeout);
     signal.removeEventListener('abort', cancel);
     if (engine) {
-      engine.onresult = engine.onerror = engine.onend = null;
+      engine.onstart = engine.onresult = engine.onerror = engine.onend = null;
       try { engine.abort(); } catch { /* The browser may have ended the session. */ }
     }
     if (result && !signal.aborted) deliver(result);
@@ -54,7 +55,7 @@ export function listenOnce(language: 'ar' | 'en', signal: AbortSignal, deliver: 
     engine.onerror = ({ error }) => finish({ error: ['not-allowed', 'service-not-allowed'].includes(error)
       ? 'denied' : error === 'no-speech' ? 'empty' : 'unavailable' });
     engine.onend = () => finish({ error: 'empty' });
+    engine.onstart = () => { if (!done && !signal.aborted) onStart?.(); };
     engine.start();
-    if (!done) onStart?.();
   } catch { finish({ error: 'unavailable' }); }
 }

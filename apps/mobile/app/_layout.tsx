@@ -1,8 +1,9 @@
+import { campusWeb } from '../src/lib/field-mode';
 import React, { useEffect } from 'react';
 import { Platform, StyleSheet, TouchableOpacity, View } from 'react-native';
 import { AppText as Text, InterfaceFontsReady, useInterfaceFonts } from '../src/components/Typography';
 import Ionicons from '@expo/vector-icons/Ionicons';
-import { Stack } from 'expo-router';
+import { Stack, usePathname, useRouter } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useNavigationStore } from '../src/store/useNavigationStore';
 import { subscribeToJourneys } from '../src/services/journey-analytics';
@@ -13,6 +14,8 @@ import { getInterfaceTheme } from '../src/components/BlindInterface';
 
 export default function RootLayout() {
   const { language, isHighContrast, isMuted, toggleMute } = useNavigationStore();
+  const path = usePathname();
+  const router = useRouter();
   const [ready, setReady] = React.useState(false);
   useEffect(() => { void loadNavigationPreferences().then(() => setReady(true)); }, []);
   useEffect(subscribeToJourneys, []);
@@ -27,7 +30,7 @@ export default function RootLayout() {
   useEffect(() => {
     if (Platform.OS !== 'web') return;
 
-    document.title = language === 'ar' ? 'بصير | Baser' : 'Baser';
+    document.title = campusWeb ? (language === 'ar' ? 'بصير | تجربة الجامعة' : 'Baser | Campus trial') : language === 'ar' ? 'بصير | Baser' : 'Baser';
     document.documentElement.lang = language;
     document.documentElement.dir = language === 'ar' ? 'rtl' : 'ltr';
     document.documentElement.style.backgroundColor = theme.background;
@@ -55,11 +58,11 @@ export default function RootLayout() {
     };
 
     ensureHeadLink('icon', '/icons/icon.svg');
-    ensureHeadLink('manifest', '/manifest.webmanifest');
+    ensureHeadLink('manifest', campusWeb ? '/field/manifest.webmanifest' : '/manifest.webmanifest');
     ensureHeadLink('apple-touch-icon', '/icons/icon-192.svg');
     ensureMeta('theme-color', theme.background);
     ensureMeta('apple-mobile-web-app-capable', 'yes');
-    ensureMeta('apple-mobile-web-app-title', 'Baser');
+    ensureMeta('apple-mobile-web-app-title', campusWeb ? 'Baser Trial' : 'Baser');
     ensureMeta('apple-mobile-web-app-status-bar-style', 'black-translucent');
 
     const isLocalhost = ['localhost', '127.0.0.1', '::1'].includes(window.location.hostname);
@@ -86,6 +89,13 @@ export default function RootLayout() {
     <InterfaceFontsReady.Provider value={fontsReady}>
       <StatusBar style="light" />
       <View style={[styles.appFrame, { backgroundColor: theme.background }]}>
+        {campusWeb && path !== '/' && <TouchableOpacity accessibilityRole="button"
+          style={{backgroundColor:theme.accent, minHeight:46, justifyContent:'center', paddingHorizontal:12}}
+          onPress={() => {VoiceService.stop(); router.replace('/');}}>
+          <Text style={{color:theme.buttonText,textAlign:'center',fontSize:16,fontWeight:'700'}}>
+            {language === 'ar' ? 'تجربة ثابتة · العودة إلى سجل الاختبار' : 'Stationary trial · Return to checklist'}
+          </Text>
+        </TouchableOpacity>}
         <Stack
           screenOptions={{
             headerStyle: {

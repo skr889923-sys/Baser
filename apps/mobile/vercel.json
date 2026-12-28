@@ -28,8 +28,39 @@
       "destination": "/_expo/$1"
     },
     {
+      "source": "/field/_expo/(.*)",
+      "destination": "/field/_expo/$1"
+    },
+    {
+      "source": "/field/assets/(.*)",
+      "destination": "/field/assets/$1"
+    },
+    {
+      "source": "/field/manifest.webmanifest",
+      "destination": "/field/manifest.webmanifest"
+    },
+    {
+      "source": "/field",
+      "destination": "/field/index.html"
+    },
+    {
+      "source": "/field/(.*)",
+      "destination": "/field/index.html"
+    },
+    {
       "source": "/(.*)",
       "destination": "/index.html"
+    }
+  ],
+  "headers": [
+    {
+      "source": "/field/:path*",
+      "headers": [
+        {
+          "key": "X-Robots-Tag",
+          "value": "noindex, nofollow"
+        }
+      ]
     }
   ]
 }

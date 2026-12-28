@@ -1,3 +1,4 @@
+import { campusWeb } from '../src/lib/field-mode';
 import { guidanceAr } from '@baser/navigation';
 import React, { useEffect, useRef } from 'react';
 import { StyleSheet, View } from 'react-native';
@@ -13,7 +14,11 @@ import {
   SectionHeader,
 } from '../src/components/BlindInterface';
 
-export default function WelcomeScreen() {
+import FieldSession from '../src/components/FieldSession';
+
+export default campusWeb ? FieldSession : WelcomeScreen;
+
+function WelcomeScreen() {
   const router = useRouter();
   const { language, setLanguage, isHighContrast } = useNavigationStore();
   const theme = getInterfaceTheme(isHighContrast);

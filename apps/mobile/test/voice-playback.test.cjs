@@ -44,7 +44,7 @@ function setup(options = {}) {
       },
     };
   } };
-  const deps = { '@baser/navigation': shared, zustand: { create }, 'react-native': { Platform: { OS: 'web' } },
+  const deps = { '../lib/field-mode': {campusWeb:false}, '@baser/navigation': shared, zustand: { create }, 'react-native': { Platform: { OS: 'web' } },
     'expo-secure-store': {}, '../lib/supabase': { supabase } };
   const catalog = service('voice-catalog', deps, { window });
   const output = {

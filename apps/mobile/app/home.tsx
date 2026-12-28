@@ -1,4 +1,4 @@
-import { fieldReadOnly } from '../src/lib/field-mode';
+import { campusWeb, fieldReadOnly } from '../src/lib/field-mode';
 import { fieldMessage } from '../src/components/FieldNotice';
 import { VoiceCommands } from '../src/components/VoiceCommands';
 import { guidanceAr } from '@baser/navigation';
@@ -60,9 +60,9 @@ export default function HomeScreen() {
         subtitle={ar ? 'ابحث عن قاعة أو مكتب أو مرفق.' : 'Search for a room, office or facility.'}
         accessibilityLabel={ar ? 'اختر وجهتك' : 'Choose a destination'} onPress={() => open('/destination')} />
 
-      <SectionHeader theme={theme} title={ar ? 'أدوات التنقّل والمساعدة' : 'Navigation and support'} />
+      <SectionHeader theme={theme} title={campusWeb ? (ar ? 'أدوات التجربة' : 'Trial tools') : ar ? 'أدوات التنقّل والمساعدة' : 'Navigation and support'} />
       <View style={styles.tools}>
-        {tools.filter(tool => !fieldReadOnly || tool.path !== '/report').map(tool => <View key={tool.path} style={styles.cell}>
+        {tools.filter(tool => (!fieldReadOnly || tool.path !== '/report') && (!campusWeb || tool.path !== '/campus')).map(tool => <View key={tool.path} style={styles.cell}>
           <ActionTile compact theme={theme} label={tool.icon} title={tool.title} subtitle={tool.detail}
             accessibilityLabel={tool.title} accessibilityHint={tool.detail} onPress={() => open(tool.path)} />
         </View>)}

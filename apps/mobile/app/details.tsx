@@ -1,3 +1,4 @@
+import { campusWeb } from '../src/lib/field-mode';
 import { guidanceAr, metersAr } from '@baser/navigation';
 import React, { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, StyleSheet, TouchableOpacity, View } from 'react-native';
@@ -52,6 +53,10 @@ export default function DetailsScreen() {
         const dest = points.find(p => p.id === pointId);
         setPoint(dest ?? null);
         if (!dest) return unavailable(language === 'ar' ? 'الوجهة غير متاحة.' : 'Destination unavailable.');
+        if (campusWeb) {
+          void VoiceService.speak(language === 'ar' ? dest.name_ar : dest.name_en, language);
+          return;
+        }
         if (startPointId === dest.id) return unavailable(language === 'ar' ? 'أنت عند الوجهة التي اخترتها.' : 'You are already at the selected destination.');
         if (!startPointId || !points.some(p => p.id === startPointId)) {
           return unavailable(language === 'ar' ? guidanceAr.needStart : 'Scan a QR tag at your position to confirm the start for this destination.', 'destination.need_start_point');
@@ -77,6 +82,17 @@ export default function DetailsScreen() {
     loadRouteData();
     return () => { cancelled = true; requestVersion.current++; };
   }, [pointId, startPointId, routeTypePreference, language, attempt]);
+
+  if (campusWeb && !loading) {
+    const back = language === 'ar' ? 'العودة إلى البحث' : 'Back to search';
+    return <ScreenShell highContrast={isHighContrast}>
+      <HeroPanel theme={theme} title={point ? (language === 'ar' ? point.name_ar : point.name_en) : error}
+        eyebrow={language === 'ar' ? 'مطابقة اسم الوجهة' : 'Check the destination name'}
+        subtitle={language === 'ar' ? 'قارن الاسم باللوحة في الموقع وأنت ثابت. لا يبدأ إرشاد المشي في هذه التجربة.' : 'Compare the name with the sign while stationary. Walking guidance is disabled.'} />
+      <PrimaryButton theme={theme} title={back} accessibilityLabel={back}
+        onPress={() => router.canGoBack() ? router.back() : router.replace('/destination')} />
+    </ScreenShell>;
+  }
 
   const handleStartNav = async () => {
     if (!route || !point || !steps.length) return;

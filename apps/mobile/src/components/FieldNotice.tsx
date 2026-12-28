@@ -1,3 +1,4 @@
+import { campusWeb } from '../lib/field-mode';
 import React, { useEffect } from 'react';
 import { useRouter } from 'expo-router';
 import { useNavigationStore } from '../store/useNavigationStore';
@@ -5,6 +6,8 @@ import VoiceService from '../services/VoiceService';
 import { getInterfaceTheme, HeroPanel, PrimaryButton, ScreenShell } from './BlindInterface';
 
 export function fieldMessage(ar: boolean) {
+  if (campusWeb) return ar ? 'تجربة ويب مع مرافق. ابقَ ثابتًا. الإرشاد وطلبات المساعدة والبلاغات متوقفة.'
+    : 'Web trial with a companion. Stay still. Guidance, help requests and reports are disabled.';
   return ar ? 'نسخة اختبار فقط. لا ترسل طلبات المساعدة أو البلاغات. استعن بالمرافق عند الحاجة.'
     : 'Test build only. Help requests and reports are disabled. Ask your companion for assistance.';
 }

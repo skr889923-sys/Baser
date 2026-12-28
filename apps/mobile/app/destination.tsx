@@ -1,3 +1,4 @@
+import { campusWeb } from '../src/lib/field-mode';
 import { VoiceCommands } from '../src/components/VoiceCommands';
 import { destinationText } from '../src/services/voice-commands';
 import { guidanceAr, resultCount } from '@baser/navigation';
@@ -43,7 +44,7 @@ function getPointCode(type: string) {
 export default function DestinationScreen() {
   const router = useRouter();
   const params = useLocalSearchParams();
-  const startPointId = params.startPointId as string | undefined;
+  const startPointId = campusWeb ? undefined : params.startPointId as string | undefined;
   const { language, isHighContrast, favorites, toggleFavorite } = useNavigationStore();
   const theme = getInterfaceTheme(isHighContrast);
 

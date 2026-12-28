@@ -1,2 +1,3 @@
-// Set only in the isolated device build that reads from the live project.
-export const fieldReadOnly = process.env.EXPO_PUBLIC_FIELD_READ_ONLY === '1';
+// Dedicated web export and the isolated device pilot share the read-only transport.
+export const campusWeb = process.env.EXPO_PUBLIC_CAMPUS_WEB === '1';
+export const fieldReadOnly = campusWeb || process.env.EXPO_PUBLIC_FIELD_READ_ONLY === '1';

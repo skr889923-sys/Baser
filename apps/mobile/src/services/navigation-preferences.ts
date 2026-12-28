@@ -1,3 +1,4 @@
+import { campusWeb } from '../lib/field-mode';
 import { Platform } from 'react-native';
 import * as SecureStore from 'expo-secure-store';
 import { useNavigationStore } from '../store/useNavigationStore';
@@ -11,7 +12,7 @@ export async function saveAnalyticsConsent(enabled: boolean) {
   if (enabled) useNavigationStore.setState({analyticsEnabled:true});
 }
 
-const key = 'baser.navigation.settings.v1';
+const key = campusWeb ? 'baser.field.settings.v1' : 'baser.navigation.settings.v1';
 type Preferences = Pick<ReturnType<typeof useNavigationStore.getState>,
   'language' | 'isHighContrast' | 'routeTypePreference' | 'favorites'>;
 
@@ -31,7 +32,7 @@ async function initialize() {
       ? [window.localStorage.getItem(key),window.localStorage.getItem(consentKey)]
       : await Promise.race([Promise.all([SecureStore.getItemAsync(key),SecureStore.getItemAsync(consentKey)]),
         new Promise<[null,null]>(resolve => { timer = setTimeout(() => resolve([null,null]),1500); })]);
-    if (consent === '1') useNavigationStore.setState({analyticsEnabled:true});
+    if (!campusWeb && consent === '1') useNavigationStore.setState({analyticsEnabled:true});
     if (raw) {
       const data = JSON.parse(raw);
       const saved: Partial<Preferences> = {};

@@ -1,3 +1,4 @@
+import { campusWeb } from '../lib/field-mode';
 import { recordingLanguage, recordingStatus } from '@baser/navigation';
 import type { VoiceCharacter, VoiceRecording } from '@baser/types';
 import { Platform } from 'react-native';
@@ -17,7 +18,7 @@ type Catalog = Preferences & {
   status: 'idle' | 'loading' | 'ready' | 'offline';
 };
 
-const preferenceKey = 'baseera.voice.v1';
+const preferenceKey = campusWeb ? 'baser.field.voice.v1' : 'baseera.voice.v1';
 export const useVoiceCatalog = create<Catalog>(() => ({
   selected: null, rate: 1, voices: [], status: 'idle', fallback: false,
 }));
