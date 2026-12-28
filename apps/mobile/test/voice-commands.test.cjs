@@ -137,3 +137,35 @@ test('web trial follow-up words are contextual and do not trigger emergency acti
     assert.equal(parseCommand(text,'emergency').kind,'unknown');
   }
 });
+
+test('web combines finalized segments without executing partial or negated input',()=>{
+  const {engine,results}=mockInput();
+  const result=engine.onresult;
+  const part=(transcript,isFinal=true)=>({0:{transcript},isFinal});
+  result({results:[part('ابحث عن'),part('كلية',false)]});
+  assert.equal(results.length,0);
+  result({results:[part('ابحث عن'),part('كلية التربية')]});
+  assert.equal(results[0]?.text,'ابحث عن كلية التربية');
+  assert.equal(parseCommand('لا تعيد حساب المسار','walk').kind,'unknown');
+});
+
+test('natural search and GPS requests stay scoped to the intended screens',()=>{
+  for(const ask of ['يا بصير، ودّيني لكلية التربية','خذني إلى كلية التربية لو سمحت','عايز أروح لكلية التربية','ابحث لي عن كلية التربية','من فضلك، روح إلى كلية التربية']){
+    assert.equal(parseCommand(ask,'home').query,'كلية التربية',ask);
+    assert.equal(parseCommand(ask,'emergency').kind,'unknown');
+  }
+  for(const [text,kind] of [['أعد حساب المسار','reroute'],['غير الطريق','reroute'],['كم باقي على الوجهة','remaining'],['كرر','repeat'],['وقف الرحلة','stop']]){
+    assert.equal(parseCommand(text,'walk').kind,kind,text);
+    assert.equal(parseCommand(text,'emergency').kind,'unknown');
+  }
+  assert.equal(parseCommand('افتح النتيجة الثانية','destination').kind,'openSecond');
+  assert.equal(parseCommand('افتحها','destination').kind,'open');
+  assert.equal(parseCommand('التانيه','destination').kind,'second');
+});
+
+test('spoken letters and campus point numbers match the written directory',()=>{
+  const {directoryKey}=service('voice-commands');
+  assert.equal(directoryKey('مبنى جيم كلية التربية'),directoryKey('مبنى ج بكلية التربية'));
+  assert.equal(directoryKey('البوابة الرئيسية النقطة الثانية'),directoryKey('البوابة الرئيسية · نقطة ٢'));
+  assert.notEqual(directoryKey('مبنى أ'),directoryKey('مبنى ب'));
+});

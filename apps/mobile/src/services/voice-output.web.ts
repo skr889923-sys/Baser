@@ -59,7 +59,7 @@ export function synthesize(text: string, language: string, rate: number, signal:
     };
     utterance.lang = language;
     utterance.rate = rate;
-    if (monitorStart) {
+    if (engine.getVoices) {
       // Arabic voices may be registered as ar-001 rather than ar-SA.
       const lang = language.split('-')[0];
       const voices = engine.getVoices().filter(v=>v.lang.split(/[-_]/)[0] === lang);
@@ -69,9 +69,20 @@ export function synthesize(text: string, language: string, rate: number, signal:
         utterance.voice = voice;
         utterance.lang = voice.lang;
       }
-      timeout = setTimeout(()=>{ finish(true); engine.cancel(); }, 6000);
-      utterance.onstart = () => clearTimeout(timeout);
     }
+    // Some browsers never fire onend after audio-route changes. Do not
+    // strand the command session or leave speech queued for a later turn.
+    const stalled = () => {
+      if(done) return;
+      finish(true);
+      engine.cancel();
+    };
+    timeout = setTimeout(stalled,6000);
+    utterance.onstart = () => {
+      if(done) return;
+      clearTimeout(timeout);
+      timeout=setTimeout(stalled, Math.max(15000, text.length*220/Math.max(0.4,rate)));
+    };
     utterance.onend = () => finish();
     utterance.onerror = () => finish(true);
     signal.addEventListener('abort', cancel);

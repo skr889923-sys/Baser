@@ -103,3 +103,15 @@ test('live closure invalidates a previously confirmed itinerary',async()=>{
   await new Promise(resolve=>setImmediate(resolve));
   assert.equal(t.view.phase,'paused');assert.equal(t.cleared,1);
 });
+
+test('map preview, mid-edge navigation, manual recalculation, and explicit finish share one GPS watch',async()=>{
+  const d=directory();
+  d.reference={bounds:[[-1,-1],[-1,1],[1,1],[1,-1],[-1,-1]],nodes:[[0,0],[.0009,0]],edges:[[0,1,0,0]]};
+  const t=await trial(d);
+  t.send(20);assert.equal(t.view.phase,'ready');t.confirm();
+  assert.equal(t.view.map.stage,'route');
+  t.session.recalculate();assert.equal(t.view.map.reroutes,1);
+  for(let i=21;i<=100;i++) {t.send(i);await new Promise(resolve=>setImmediate(resolve));}
+  assert.equal(t.view.phase,'check');t.confirm();
+  assert.equal(t.view.phase,'ended');assert.equal(t.cleared,1);
+});

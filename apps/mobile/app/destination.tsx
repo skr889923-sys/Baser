@@ -1,6 +1,6 @@
 import { campusWeb } from '../src/lib/field-mode';
 import { VoiceCommands } from '../src/components/VoiceCommands';
-import { destinationText } from '../src/services/voice-commands';
+import { directoryKey } from '../src/services/voice-commands';
 import { guidanceAr, resultCount } from '@baser/navigation';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { FlatList, StyleSheet, TextInput, TouchableOpacity, View } from 'react-native';
@@ -90,9 +90,20 @@ export default function DestinationScreen() {
     );
   }, [language]);
 
+  const indexed=useMemo(()=>points.map(point=>({point,
+    names:[directoryKey(point.name_ar),directoryKey(point.name_en)],
+    key: directoryKey([
+        point.name_ar,
+        point.name_en,
+        point.building?.name_ar, point.building?.name_en, point.building?.code,
+        point.description_ar || '',
+        point.description_en || '',
+      ].join(' ')),
+
+  })),[points]);
   const filterPoints = (text: string, category: CategoryFilter) => {
-    const query = destinationText(text);
-    return points.filter(point => {
+    const query = directoryKey(text);
+    return indexed.filter(({point,key}) => {
       const waypoint = /^(نقطة توجيه [0-9]+|الاتجاه (نحو اليمين|نحو اليسار|الى الامام)|انعطف (يميناً|يساراً))$/.test(point.name_ar.trim());
       if (waypoint !== (category === 'waypoints')) return false;
       const categoryMatch =
@@ -104,16 +115,8 @@ export default function DestinationScreen() {
         (category === 'ramp' && point.type === 'ramp') ||
         (category === 'services' && (point.type === 'office' || point.type === 'hall'));
 
-      const searchable = destinationText([
-        point.name_ar,
-        point.name_en,
-        point.building?.name_ar, point.building?.name_en, point.building?.code,
-        point.description_ar || '',
-        point.description_en || '',
-      ].join(' '));
-
-      return categoryMatch && (query === '' || searchable.includes(query));
-    });
+      return categoryMatch && (query === '' || key.includes(query));
+    }).sort((a,b)=>Number(b.names.includes(query))-Number(a.names.includes(query))).map(hit=>hit.point);
   };
   const filteredPoints = useMemo(() => filterPoints(searchQuery, selectedCategory), [points, searchQuery, selectedCategory]);
   const countText = resultCount(filteredPoints.length, language);
@@ -133,21 +136,24 @@ export default function DestinationScreen() {
   function search(query: string) {
     setSearchQuery(query);
     setSelectedCategory('all');
-    setVoiceSearch(false);
+    setVoiceSearch(loading);
     const results = filterPoints(query, 'all');
     setCursor(results.length ? 0 : null);
     list.current?.scrollToOffset({ offset: 0, animated: false });
     return announceResults(results, 0);
   }
-  function choose(kind: 'next' | 'previous' | 'open') {
-    if (cursor === null || !filteredPoints[cursor]) {
+  function choose(kind: 'next' | 'previous' | 'open' | 'first' | 'second' | 'openFirst' | 'openSecond') {
+    const current=cursor??(searchQuery.trim() && filteredPoints.length?0:null);
+    if (current === null || !filteredPoints[current]) {
       return VoiceService.speak(ar ? 'ابحث عن وجهة أولًا.' : 'Search for a destination first.', language);
     }
-    if (kind === 'open') {
-      handleSelectPoint(filteredPoints[cursor]);
+    if (kind === 'open' || kind==='openFirst' || kind==='openSecond') {
+      const target=filteredPoints[kind==='openFirst'?0:kind==='openSecond'?1:current];
+      if(!target) return VoiceService.speak(ar?'لا توجد نتيجة ثانية.':'No second result.',language);
+      handleSelectPoint(target);
       return;
     }
-    const index = cursor + (kind === 'next' ? 1 : -1);
+    const index = kind==='first'?0:kind==='second'?1:current + (kind === 'next' ? 1 : -1);
     if (!filteredPoints[index]) return VoiceService.speak(index < 0
       ? (ar ? 'هذه أول نتيجة.' : 'This is the first result.')
       : (ar ? 'هذه آخر نتيجة.' : 'This is the last result.'), language);

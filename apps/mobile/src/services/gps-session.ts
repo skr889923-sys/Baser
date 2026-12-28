@@ -1,4 +1,4 @@
-import { distance, fixLifetime, gpsPosition, trackMarker, walkDirectory,
+import { campusGuide, inCampus, relativeTurn, type ReferenceMap, type MapReading, distance, fixLifetime, gpsPosition, trackMarker, walkDirectory,
   type GpsPlan, type WalkDirectory, type WalkFix, type WalkMarker } from '@baser/navigation';
 import type { RouteType } from '@baser/types';
 
@@ -9,11 +9,12 @@ export type GpsView = {
   index?: number;
   meters?: number;
   accuracy?: number;
+  map?: MapReading;
 };
 
 // One session per explicit user gesture. No browser coordinates leave this closure.
 export function gpsSession(endId: string, preference: RouteType, ar: boolean,
-  load: (signal: AbortSignal)=>Promise<WalkDirectory>, update: (view: GpsView, speak: boolean)=>void) {
+  load: (signal: AbortSignal)=>Promise<WalkDirectory & {reference?:ReferenceMap}>, update: (view: GpsView, speak: boolean)=>void) {
   const t=(a:string,b:string)=>ar?a:b;
   const label=(m:WalkMarker)=>ar?m.ar:m.en;
   const format=(m:number)=>Math.round(m)+t(' متر',' m');
@@ -27,6 +28,14 @@ export function gpsSession(endId: string, preference: RouteType, ar: boolean,
   let view: GpsView={phase:'waiting',message:waiting};
   let directory: ReturnType<typeof walkDirectory> | undefined;
   let fix: WalkFix | undefined;
+  let guide: ReturnType<typeof campusGuide> | undefined;
+  let reference: ReferenceMap | undefined;
+  let caution=false;
+  let restrictions='', deviations=0, deviationAt=-Infinity;
+  const unavailable=t('توقف. لا يوجد اتصال مناسب بالخريطة هنا. استعن بالمرافق.','Stop. No suitable map connection here. Ask your companion.');
+  const turnName=(turn:ReturnType<typeof relativeTurn>)=>(ar?
+    {left:'يسارًا',right:'يمينًا',back:'للخلف',straight:'للأمام'}:
+    {left:'left',right:'right',back:'back',straight:'straight'})[turn];
   let monitor: ReturnType<typeof trackMarker> | undefined;
   let request: AbortController | undefined;
   let watch: number | undefined, timer: number | undefined;
@@ -48,6 +57,8 @@ export function gpsSession(endId: string, preference: RouteType, ar: boolean,
     window.clearInterval(timer);
     request?.abort();
     fix=undefined;
+    guide=undefined;
+    reference=undefined;
     monitor=undefined;
     window.removeEventListener('offline',offline);
     window.removeEventListener('pagehide',hide);
@@ -71,6 +82,25 @@ export function gpsSession(endId: string, preference: RouteType, ar: boolean,
       if (disposed) return;
       directory=walkDirectory(data,preference);
       verified=Date.now();
+      if(data.reference){
+        reference=data.reference;
+        const target=directory.plan(null,endId)?.targets[0];
+        if(!target) return stop(changed);
+        const blocked=data.points.filter(p=>p.is_hazard || !p.is_accessible);
+        const ids=new Set(blocked.map(p=>p.id));
+        for(const id of data.limits?.blocked??[]) ids.add(id);
+        caution=!!data.limits?.caution.includes(endId);
+        if(ids.has(endId)) return stop(unavailable);
+        for(const route of data.routes) if(route.status!=='active'){
+          ids.add(route.start_point_id);ids.add(route.end_point_id);
+        }
+        const barriers=data.points.filter(p=>ids.has(p.id) && p.longitude!=null && p.latitude!=null)
+          .map(p=>[p.longitude!,p.latitude!] as [number,number]);
+        const signature=JSON.stringify([data.limits?.revision,barriers.sort(),data.routes.map(r=>r.id+r.status).sort()]);
+        if(guide && signature!==restrictions) return stop(changed);
+        restrictions=signature;
+        guide??=campusGuide(reference,target.xy,ar,barriers);
+      }
       const plan=view.plan;
       if (plan && directory.plan(plan.start?.id ?? null,endId)?.signature!==plan.signature) return stop(changed);
       if (fix && !monitor) preview(fix);
@@ -82,6 +112,15 @@ export function gpsSession(endId: string, preference: RouteType, ar: boolean,
     const xy=gpsPosition(position,Date.now());
     if (!xy) return stop(lost);
     const accuracy=position.coords.accuracy!;
+    if(guide && reference){
+      const plan=directory.plan(null,endId);
+      if(!plan || !inCampus(xy,reference.bounds)) return stop(unavailable);
+      const direct=distance(xy,plan.targets[0].xy);
+      const message=(caution?t('تنبيه، سجّل الدليل تحذيرًا قرب هذه الوجهة. ','Caution recorded near this destination. '):'')+t('المسافة المباشرة نحو '+format(direct)+'. قد تمر الخريطة بمحاذاة طرق سيارات. لا تبدأ إلا مع مرافق مبصر يتحقق من ممر المشاة.',
+        'Direct distance about '+format(direct)+'. Routes may follow vehicle roads. Only start with a sighted companion who checks the walkway.');
+      show({phase:'ready',plan,meters:direct,accuracy,message,map:{meters:direct,stage:'entry',message,speak:false,reroutes:0,turns:[]}},view.phase!=='ready');
+      return;
+    }
     const plan=directory.locate(xy,accuracy,endId);
     if (plan==='outside') return stop(t('أنت خارج نطاق نقاط التجربة. جرّب قرب معلم مسجّل في الجامعة.',
       'Outside the trial area. Retry near a campus landmark.'));
@@ -94,17 +133,46 @@ export function gpsSession(endId: string, preference: RouteType, ar: boolean,
         'No confirmed route here. Direct distance about '+format(meters)+'. Distance tracking only, without walking directions.');
     show({phase:'ready',plan,meters,accuracy,message},view.phase!=='ready' || view.plan?.signature!==plan.signature);
   }
+  function mapProgress(position:WalkFix,plan:GpsPlan,check:boolean,recalculate=false){
+    const xy=gpsPosition(position,Date.now());
+    if(!xy) return stop(lost);
+    const accuracy=position.coords.accuracy!;
+    const map=guide!.read(xy,accuracy,position.timestamp,recalculate);
+    if(!map) return stop(unavailable);
+    const message=check?t('توقف. تحقق من '+label(plan.targets[0])+' مع المرافق ثم أكّد الوصول.',
+      'Stop. Verify '+label(plan.targets[0])+' with your companion before confirming arrival.'):map.message;
+    show({phase:check?'check':'walking',plan,index:0,map,meters:map.meters,accuracy,message},
+      check!==(view.phase==='check') || (!check && map.speak));
+  }
+  function recalculate(){
+    if(disposed || !fix || !view.plan || !monitor || document.hidden) return;
+    if(!gpsPosition(fix,Date.now())) return stop(lost);
+    if(!navigator.onLine || Date.now()-verified>30000) return stop(network);
+    if(guide) return mapProgress(fix,view.plan,view.phase==='check',true);
+    monitor=undefined;
+    deviations=0;
+    preview(fix);
+  }
   function progress(position: WalkFix,plan:GpsPlan,index:number,first=false) {
     const result=monitor!(position,Date.now());
     if (result==='duplicate') return;
     if (result==='lost' || result==='jump') return stop(lost);
-    if (result==='deviation') return stop(t('توقف. ابتعدت عن نطاق النقاط المسجلة. تحقق من الممر مع المرافق وأعد تحديد موقعك.',
-      'Stop. Outside the expected area. Check the walkway with your companion and locate again.'));
+    if (result==='deviation'){
+      if(position.timestamp-deviationAt>=1000){deviations++;deviationAt=position.timestamp;}
+      if(deviations>=3) return recalculate();
+      return show({phase:'walking',plan,index,message:t('توقف. أتحقق من الانحراف.','Stop. Checking for a deviation.')},deviations===1);
+    }
+    deviations=0;
+    if(guide) return mapProgress(position,plan,result.check);
     const {meters,accuracy,check,bearing,receding}=result;
     const target=label(plan.targets[index]);
     const close=meters<=(approaching && !first ? 16 : 12);
+    const prev=index>0?plan.targets[index-1]:plan.start;
+    const upcoming=plan.targets[index+1];
+    const angle=prev && upcoming?relativeTurn(prev.xy,plan.targets[index].xy,upcoming.xy):'straight';
+    const turn=angle==='straight'?'':t(' النقطة التالية '+turnName(angle)+' بالنسبة للمسار.',' The next point is '+turnName(angle)+' relative to this leg.');
     const message=check ? t('توقف. أنت قرب '+target+'. طابق المكان مع المرافق ثم أكّد.',
-        'Stop. Near '+target+'. Verify with your companion before confirming.')
+        'Stop. Near '+target+'. Verify with your companion before confirming.')+turn
       : close ? t('توقف وتحقق من '+target+' مع المرافق. المسافة نحو '+format(meters)+'.'+(meters>9?' لا تقترب إلا بإرشاد المرافق.':' انتظر ثبات الموقع.'),
         'Stop and check '+target+' with your companion. About '+format(meters)+'.'+(meters>9?' Only approach with your companion.':' Wait for a stable fix.'))
       : (receding?t('المسافة تزداد. تحقق مع المرافق. ','Distance increasing. Check with your companion. '):'') +
@@ -115,7 +183,9 @@ export function gpsSession(endId: string, preference: RouteType, ar: boolean,
     const speak=first || check!==(view.phase==='check') || close!==approaching ||
       (Date.now()-lastSpeech>=9000 && Math.abs(meters-spokenDistance)>=10);
     approaching=close;
-    show({phase:check?'check':'walking',plan,index,meters,accuracy,message},speak);
+    const hint=first && index>0 && plan.start?relativeTurn((index>1?plan.targets[index-2]:plan.start).xy,prev!.xy,plan.targets[index].xy):'straight';
+    const cue=hint==='straight'?'':t('اتجاه النقطة '+turnName(hint)+' بالنسبة للمسار السابق. ','Point is '+turnName(hint)+' relative to the previous leg. ');
+    show({phase:check?'check':'walking',plan,index,meters,accuracy,message:cue+message},speak);
   }
   function receive(position:WalkFix) {
     if (disposed) return;
@@ -181,5 +251,5 @@ export function gpsSession(endId: string, preference: RouteType, ar: boolean,
       },{enableHighAccuracy:true,maximumAge:0,timeout:15000});
     } catch { stop(lost); }
   }
-  return {begin,advance,dispose,stop};
+  return {begin,advance,dispose,stop,recalculate};
 }

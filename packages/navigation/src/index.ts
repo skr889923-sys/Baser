@@ -7,3 +7,5 @@ export * from './voice-script';
 export * from './walking';
 export * from './report-reference';
 export * from './gps-walk';
+export * from './campus-walk';
+export * from './campus-guidance';

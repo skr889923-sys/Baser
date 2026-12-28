@@ -14,11 +14,13 @@ import { AppText as Text } from './Typography';
 
 type Props =
   | { screen: 'home' }
-  | { screen: 'destination'; initial: string; search: (query: string) => Promise<void>; choose: (kind: 'next' | 'previous' | 'open') => Promise<void> | undefined }
+  | { screen:'walk'; mic:(active:boolean)=>void; action:(intent:'repeat'|'reroute'|'stop'|'remaining')=>void }
+  | { screen: 'destination'; initial: string; search: (query: string) => Promise<void>; choose: (kind: 'next' | 'previous' | 'open' | 'first' | 'second' | 'openFirst' | 'openSecond') => Promise<void> | undefined }
   | { screen: 'emergency'; confirm: () => void }
   | { screen: 'navigation'; lost: () => void; report: () => void; stairs: () => string; repeat: () => Promise<void> | undefined; stop: () => void; remaining: () => string; help: () => void };
 
 const hints: Record<VoiceContext, [string, string]> = {
+  walk: ['توقّف قبل الكلام. قل «كم باقي؟»، «كرر»، «أعد حساب المسار» أو «أوقف الرحلة».','Stop before speaking. Say “How far?”, “Repeat”, “Reroute” or “End trip”.'],
   home: ['قل «أين أنا؟» أو «أريد الذهاب إلى المكتبة» أو «أحتاج إلى مساعدة».', 'Say “Where am I?”, “Go to the library” or “I need help”.'],
   destination: ['قل اسم الوجهة، ثم «التالية» أو «السابقة» أو «افتح النتيجة».', 'Say a destination, then “Next”, “Previous” or “Open result”.'],
   navigation: ['قل «ضعت» أو «بلّغ عن عائق» أو «فيه درج بالطريق؟» أو «أعد التعليمات» أو «كم تبقى للوصول؟» أو «أوقف الرحلة» أو «أحتاج إلى مساعدة».', 'Say “I am lost”, “Report obstacle”, “Are there stairs?”, “Repeat instructions”, “How far?”, “Stop navigation” or “I need help”.'],
@@ -58,7 +60,19 @@ export function VoiceCommands(props: Props) {
         cancel();
       }
     });
-    return () => { listener.remove(); cancel(); setHeard(''); };
+    const leave=()=>{clearTransfer();cancel();setHeard('');};
+    const visibility=()=>{if(document.hidden) leave();};
+    if(Platform.OS==='web'){
+      window.addEventListener('pagehide',leave);
+      document.addEventListener('visibilitychange',visibility);
+    }
+    return () => {
+      if(Platform.OS==='web'){
+        window.removeEventListener('pagehide',leave);
+        document.removeEventListener('visibilitychange',visibility);
+      }
+      listener.remove(); cancel(); setHeard('');
+    };
   }, [ar]));
 
   const initial = props.screen === 'destination' ? props.initial : '';
@@ -98,6 +112,13 @@ export function VoiceCommands(props: Props) {
     if (campusWeb) setHeard(result.text.slice(0,140));
     const actions = latest.current;
     const command = parseCommand(result.text, actions.screen);
+    setMessage('');
+    if(actions.screen==='walk' && command.kind!=='finish'){
+      switch(command.kind){
+        case 'stop': case 'remaining': case 'reroute': case 'repeat': actions.action(command.kind);return;
+        default:return announce(hint);
+      }
+    }
     switch (command.kind) {
       case 'finish':
         void announce(ar ? 'انتهى الاستماع.' : 'Listening stopped.');
@@ -113,7 +134,7 @@ export function VoiceCommands(props: Props) {
         useNavigationStore.setState({ pendingDestination: command.query });
         router.push('/destination');
         return;
-      case 'next': case 'previous': case 'open':
+      case 'next': case 'previous': case 'open': case 'first': case 'second': case 'openFirst': case 'openSecond':
         if (actions.screen === 'destination') return actions.choose(command.kind);
         break;
       case 'confirm': if (actions.screen === 'emergency') actions.confirm(); return;
@@ -128,7 +149,7 @@ export function VoiceCommands(props: Props) {
   }
 
   function begin(turns: TurnBudget, initialReply?: Promise<void>) {
-    if (session.current) { cancel(); return; }
+    if (session.current) { cancel(); VoiceService.stop(); return; }
     const owner = new AbortController();
     session.current = owner;
     setMessage('');
@@ -148,10 +169,13 @@ export function VoiceCommands(props: Props) {
       active, respond, revision: () => VoiceService.revision,
       hear: () => new Promise(resolve => {
         const mic = VoiceService.beginListening();
+        const listeningScreen=latest.current;
+        if(listeningScreen.screen==='walk') listeningScreen.mic(true);
         const close = () => mic.abort();
         owner.signal.addEventListener('abort', close, { once: true });
         mic.signal.addEventListener('abort', () => {
           owner.signal.removeEventListener('abort', close);
+          if(listeningScreen.screen==='walk') listeningScreen.mic(false);
           setListening(false);
           resolve(undefined);
         }, { once: true });
@@ -179,17 +203,17 @@ export function VoiceCommands(props: Props) {
       </TouchableOpacity>
       {campusWeb && pending && !listening && !message && !heard &&
         <Text style={[styles.notice,{color:theme.textSoft}]}>{ar ? 'انتظر ظهور «جارٍ الاستماع» قبل الكلام.' : 'Wait for Listening before speaking.'}</Text>}
-      {props.screen !== 'emergency' && !pending && (campusWeb || Platform.OS !== 'web') && (
+      {props.screen !== 'emergency' && props.screen !== 'walk' && !pending && (campusWeb || Platform.OS !== 'web') && (
         <TouchableOpacity accessibilityRole="button" accessibilityLabel={ar ? 'أوامر متتابعة' : 'Follow-up commands'} style={[styles.button, { borderColor: theme.accent }]}
           onPress={() => begin(budget(true))}>
           <Ionicons name="chatbubbles-outline" size={22} color={theme.accent} />
           <Text style={[styles.label, { color: theme.text }]}>{ar ? 'أوامر متتابعة' : 'Follow-up commands'}</Text>
         </TouchableOpacity>
       )}
-      {props.screen !== 'emergency' && (campusWeb || Platform.OS !== 'web') && (!pending || multiple) &&
+      {props.screen !== 'emergency' && props.screen !== 'walk' && (campusWeb || Platform.OS !== 'web') && (!pending || multiple) &&
         <Text style={[styles.notice, { color: theme.textSoft }]}>
-          {campusWeb ? (ar ? 'حتى ٥ أوامر في دقيقة. انتظر «جارٍ الاستماع» بعد كل رد. قل «أوقف الاستماع» للإنهاء. إذا توقف المتصفح فاضغط زر الصوت مجددًا.'
-            : 'Up to 5 commands in one minute. Wait for Listening. Say “Stop listening” to finish. Tap the microphone again if needed.')
+          {campusWeb ? (ar ? 'حتى ٥ أوامر في دقيقة. انتظر «جارٍ الاستماع». قل «أوقف الاستماع» للإنهاء.'
+            : '5 commands per minute. Wait for Listening. Say “Stop listening” to finish.')
             : ar ? 'حتى ٥ أوامر خلال دقيقة. انتظر الاهتزاز بعد كل رد. قل «أوقف الاستماع» للإنهاء.'
             : 'Up to 5 commands in one minute. Wait for the vibration after each reply. Say “Stop listening” to finish.'}
         </Text>}

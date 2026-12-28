@@ -3,7 +3,13 @@ import { distance, type Position } from './network';
 import { canStartNavigation } from './route-policy';
 import { segmentDistance, type WalkFix } from './walking';
 
-export type WalkDirectory = { points: NavigationPoint[]; routes: Route[]; steps: RouteStep[] };
+type WalkPoint = Pick<NavigationPoint,'id'|'name_ar'|'name_en'|'is_active'|'is_hazard'|'is_accessible'|'floor_id'|'latitude'|'longitude'>;
+export type WalkDirectory = {
+  points: WalkPoint[];
+  routes: Route[];
+  steps: RouteStep[];
+  limits?: {blocked:string[]; caution:string[]; revision:string};
+};
 export type WalkMarker = { id: string; ar: string; en: string; xy: Position };
 export type GpsPlan = {
   start: WalkMarker | null;

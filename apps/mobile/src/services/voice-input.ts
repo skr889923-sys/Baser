@@ -29,7 +29,7 @@ export function listenOnce(language: 'ar' | 'en', signal: AbortSignal, deliver: 
   let engine: Recognition;
   let done = false;
   const cancel = () => finish();
-  const timeout = setTimeout(() => finish({ error: 'empty' }), 12000);
+  let timeout = setTimeout(() => finish({ error: 'empty' }), 20000);
   function finish(result?: VoiceInput) {
     if (done) return;
     done = true;
@@ -47,9 +47,9 @@ export function listenOnce(language: 'ar' | 'en', signal: AbortSignal, deliver: 
     engine.lang = language === 'ar' ? 'ar-SA' : 'en-US';
     engine.continuous = engine.interimResults = false;
     engine.onresult = ({ results }) => {
-      const result = results[0];
-      if (!result?.isFinal || results.length !== 1) return;
-      const text = result[0]?.transcript.trim();
+      const parts = Array.from(results);
+      if (!parts.length || parts.some(p=>!p.isFinal)) return;
+      const text = parts.map(p=>p[0]?.transcript.trim()).filter(Boolean).join(' ');
       finish(text ? { text } : { error: 'empty' });
     };
     engine.onerror = ({ error }) => {
@@ -63,7 +63,15 @@ export function listenOnce(language: 'ar' | 'en', signal: AbortSignal, deliver: 
       }
     };
     engine.onend = () => finish({ error: 'empty' });
-    engine.onstart = () => { if (!done && !signal.aborted) onStart?.(); };
+    engine.onstart = () => {
+      if (done || signal.aborted) return;
+      clearTimeout(timeout);
+      timeout = setTimeout(() => finish({error:'empty'}),12000);
+      onStart?.();
+    };
     engine.start();
-  } catch { finish({ error: 'unavailable' }); }
+  } catch (error) {
+    const reason=(error as {name?:string})?.name;
+    finish({error:reason==='NotAllowedError' || reason==='SecurityError'?'denied':'unavailable'});
+  }
 }

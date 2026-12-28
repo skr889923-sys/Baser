@@ -172,9 +172,10 @@ test('monitored walking speech selects a local Arabic voice and handles error, t
   const c=new AbortController();
   const speak=()=>output.synthesize('مبنى أ','ar-SA',1,c.signal,true);
   const first=speak();assert.equal(prompt.voice,local);
-  prompt.onstart();assert.equal(timer,null);prompt.onend();await first;
+  prompt.onstart();assert.equal(typeof timer,'function');prompt.onend();await first;assert.equal(timer,null);
+  const stalled=speak();prompt.onstart();timer();await assert.rejects(stalled,/Speech failed/);
   const second=speak();prompt.onerror();await assert.rejects(second,/Speech failed/);
-  const third=speak();timer();await assert.rejects(third,/Speech failed/);assert.equal(cancels,1);
+  const third=speak();timer();await assert.rejects(third,/Speech failed/);assert.equal(cancels,2);
   const fourth=speak();c.abort();await fourth;assert.equal(timer,null);
-  assert.equal(cancels,2);
+  assert.equal(cancels,3);
 });

@@ -11,6 +11,8 @@ export const cases = [
   ['access','إمكانية الوصول','جرّب قارئ الشاشة وكتم الصوت والتباين العالي والبحث بالأزرار دون الميكروفون.','Accessibility','Try the screen reader, mute, high contrast and controls without voice input.'],
   ['recovery','انقطاع الاتصال','بعد فتح الماسح أوقف الإنترنت وامسح البطاقة المعروفة. تحقق من تعذّر التحقق. أعد الاتصال وأعد المحاولة.','Connection recovery','Open the scanner, go offline and scan the known card. Check for an error, reconnect and retry.'],
   ['walk','المشي بالصوت','اختر وجهة خارجية. ثبّت البداية مع المرافق ثم قارن النطق وتغيّر المسافة بالعلامات. أوقف المشي عند أي اختلاف.','GPS walk','Verify the start with a companion. Compare spoken distances with landmarks. Stop on any mismatch.'],
+  ['turncue','اليمين واليسار','قارن التنبيه المسبق واتجاه المنعطف بالخريطة والممر الفعلي مع المرافق.','Turn cues','Compare each preview and turn with the map and the actual walkway with a companion.'],
+  ['replan','إعادة الحساب','وأنت ثابت اطلب «أعد حساب المسار». راقب عدّاد التحديثات. لا تتعمد الخروج من الممر.','Recalculation','While stationary say “Reroute”. Check the counter. Never deliberately leave the footpath.'],
   ['checkpoint','الاقتراب والوصول','توقف عند النقطة. تحقق من طلب تأكيد المرافق قبل الانتقال أو إنهاء الرحلة.','Checkpoints','Stop at the point. Check that progression and arrival require confirmation.'],
   ['pause','توقف التتبع','وأنت ثابت، غادر الصفحة ثم عُد. تحقق من توقف الإرشاد حتى تعيد تحديد موقعك.','Tracking interruption','While stationary, switch away and return. Check tracking stays off until you locate again.'],
 ] as const;

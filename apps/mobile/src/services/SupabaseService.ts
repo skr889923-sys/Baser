@@ -4,8 +4,9 @@ import { supabase } from '../lib/supabase';
 
 export type LocatedPoint = NavigationPoint & { building?: Pick<Building, 'name_ar' | 'name_en' | 'code' | 'type' | 'is_active'> | null };
 const pointFields = '*,building:buildings(*)';
-function inActiveBuilding(point: LocatedPoint) {
-  return !point.building_id || point.building?.is_active === true;
+function inActiveBuilding(point: { building_id?:string|null; building?:{is_active:boolean}|{is_active:boolean}[]|null }) {
+  const building=Array.isArray(point.building) ? (point.building.length===1 ? point.building[0] : null) : point.building;
+  return !point.building_id || building?.is_active === true;
 }
 
 class SupabaseService {
@@ -23,11 +24,29 @@ class SupabaseService {
     return (data || []).filter(inActiveBuilding);
   }
 
+  // The public reference layer only needs outdoor markers and restrictions.
+  // Refresh these without fetching recordings, descriptions or turn scripts.
+  public async mapDirectory(signal: AbortSignal) {
+    const [points,routes,steps]=await Promise.all([
+      supabase.from('navigation_points').select('id,name_ar,name_en,latitude,longitude,is_active,is_hazard,is_accessible,floor_id,building_id,building:buildings(is_active)',{count:'exact'}).eq('is_active',true).abortSignal(signal),
+      supabase.from('routes').select('id,status,start_point_id,end_point_id',{count:'exact'}).abortSignal(signal),
+      supabase.from('route_steps').select('from_point_id,to_point_id,warning_level',{count:'exact'}).neq('warning_level','none').abortSignal(signal),
+    ]);
+    for(const result of [points,routes,steps]){
+      if(result.error || !result.data || result.data.length!==result.count) throw new Error('Incomplete restriction data');
+    }
+    const blocked:string[]=[],caution:string[]=[];
+    for(const row of routes.data!) if(row.status!=='active') blocked.push(row.start_point_id,row.end_point_id);
+    for(const row of steps.data!) (row.warning_level==='caution'?caution:blocked).push(row.from_point_id,row.to_point_id);
+    const revision=JSON.stringify([routes.data!.map(r=>r.id+r.status).sort(),blocked.sort(),caution.sort()]);
+    return {points:points.data!.filter(inActiveBuilding),routes:[],steps:[],limits:{blocked,caution,revision}};
+  }
+
   // Read one complete directory without transmitting the browser's location.
   public async walkDirectory(signal: AbortSignal) {
     const [points, routes, steps] = await Promise.all([
       supabase.from('navigation_points').select(pointFields, { count: 'exact' }).eq('is_active', true).abortSignal(signal),
-      supabase.from('routes').select('*', { count: 'exact' }).eq('status', 'active').abortSignal(signal),
+      supabase.from('routes').select('*', { count: 'exact' }).abortSignal(signal),
       supabase.from('route_steps').select('*', { count: 'exact' }).abortSignal(signal),
     ]);
     for (const result of [points, routes, steps]) {
