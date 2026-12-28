@@ -14,7 +14,7 @@ class VoiceService {
     return this.speakParts([{ text, key }], language);
   }
 
-  public async speakParts(parts: VoicePart[], language = this.language): Promise<void> {
+  public async speakParts(parts: VoicePart[], language = this.language, onSpeechError?: () => void): Promise<void> {
     this.last = { parts, language };
     if (useVoiceCatalog.getState().fallback) useVoiceCatalog.setState({ fallback: false });
     this.stop();
@@ -52,10 +52,13 @@ class VoiceService {
           if (!signal.aborted) useVoiceCatalog.setState({ fallback: true });
         }
         if (signal.aborted) return;
-        await synthesize(text, language === 'ar' ? 'ar-SA' : 'en-US', rate * 0.9, signal);
+        await synthesize(text, language === 'ar' ? 'ar-SA' : 'en-US', rate * 0.9, signal, !!onSpeechError);
       }
     } catch {
-      if (!signal.aborted) console.warn('[VoiceService] Speech unavailable');
+      if (!signal.aborted) {
+        if (onSpeechError) onSpeechError();
+        else console.warn('[VoiceService] Speech unavailable');
+      }
     } finally {
       if (this.current === controller) this.current = undefined;
     }

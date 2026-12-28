@@ -33,6 +33,13 @@ export default function GpsWalk({point}:{point:NavigationPoint}) {
     if (isMuted) session.current?.stop(pause);
   },[isMuted,pause]);
 
+  function announce(message:string) {
+    void VoiceService.speakParts([{text:message}],language,()=>{
+      session.current?.dispose();
+      setView({phase:'paused',message:t('توقف. تعذّر تشغيل الصوت. تحقق من توفر صوت عربي على الجهاز، ثم اضغط اختبار الصوت قبل إعادة تحديد موقعك.',
+        'Stop. Speech failed. Check that an English voice is available, then test sound before locating again.')});
+    });
+  }
   function locate() {
     session.current?.dispose();
     if (!window.speechSynthesis) {
@@ -42,13 +49,13 @@ export default function GpsWalk({point}:{point:NavigationPoint}) {
     if (isMuted) toggleMute();
     session.current=gpsSession(point.id,routeTypePreference,ar,signal=>SupabaseService.walkDirectory(signal),(next,speak)=>{
       setView(next);
-      if (speak) void VoiceService.speak(next.message,language);
+      if (speak) announce(next.message);
     });
     session.current.begin();
   }
   function repeat(){
     if (isMuted) toggleMute();
-    void VoiceService.speak(view?.message ?? name+'. '+safety,language);
+    announce(active ? view!.message : name+'. '+safety);
   }
   const ok=phase==='ready' || phase==='check';
   const last=index===((plan?.targets.length??0)-1);
@@ -86,7 +93,7 @@ export default function GpsWalk({point}:{point:NavigationPoint}) {
       {!active && <button className="primary" onClick={locate}>{view?t('تحديد موقعي مجددًا','Locate again'):t('تحديد موقعي وبدء الصوت','Locate me and enable voice')}</button>}
       {ok && plan && <button key={phase+plan.signature+index} className="primary" onClick={()=>session.current?.advance(plan.signature,index??-1)}>{confirm}</button>}
       <div className="actions">
-        <button onClick={repeat}>{view?t('إعادة النطق','Repeat'):t('اختبار الصوت','Test sound')}</button>
+        <button onClick={repeat}>{active?t('إعادة النطق','Repeat'):t('اختبار الصوت','Test sound')}</button>
         {active && <button onClick={()=>session.current?.stop(pause)}>{t('إيقاف مؤقت','Pause')}</button>}
       </div>
       {active && <button className="stop" onClick={()=>session.current?.stop(t('انتهى تتبع الموقع.','Location tracking stopped.'),true)}>{t('إنهاء التتبع','End tracking')}</button>}

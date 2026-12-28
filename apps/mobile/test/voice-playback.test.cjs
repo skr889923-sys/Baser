@@ -157,3 +157,24 @@ test('a cancelled native load cannot play when it eventually resolves', async ()
   assert.equal(played, false);
   assert.equal(unloaded, true);
 });
+
+test('monitored walking speech selects a local Arabic voice and handles error, timeout and deliberate cancellation separately', async()=>{
+  const local={lang:'ar-001',localService:true};
+  let prompt,timer,cancels=0;
+  const speechSynthesis={
+    getVoices:()=>[{lang:'en-US',localService:true},{lang:'ar-SA',localService:false},local],
+    speak(value){prompt=value;}, cancel(){cancels++;}
+  };
+  const output=service('voice-output.web',{},{
+    window:{speechSynthesis},SpeechSynthesisUtterance:class {},
+    setTimeout(cb){timer=cb;return 1;},clearTimeout(){timer=null;}
+  });
+  const c=new AbortController();
+  const speak=()=>output.synthesize('مبنى أ','ar-SA',1,c.signal,true);
+  const first=speak();assert.equal(prompt.voice,local);
+  prompt.onstart();assert.equal(timer,null);prompt.onend();await first;
+  const second=speak();prompt.onerror();await assert.rejects(second,/Speech failed/);
+  const third=speak();timer();await assert.rejects(third,/Speech failed/);assert.equal(cancels,1);
+  const fourth=speak();c.abort();await fourth;assert.equal(timer,null);
+  assert.equal(cancels,2);
+});

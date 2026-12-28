@@ -39,7 +39,7 @@ export function playRecording(url: string, rate: number, signal: AbortSignal): P
 }
 
 let stopping = Promise.resolve();
-export async function synthesize(text: string, language: string, rate: number, signal: AbortSignal) {
+export async function synthesize(text: string, language: string, rate: number, signal: AbortSignal, _monitorStart = false) {
   await stopping;
   if (signal.aborted) return;
   return new Promise<void>(resolve => {

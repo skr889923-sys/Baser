@@ -37,22 +37,44 @@ export function playRecording(url: string, rate: number, signal: AbortSignal): P
   });
 }
 
-export function synthesize(text: string, language: string, rate: number, signal: AbortSignal) {
-  if (!window.speechSynthesis || signal.aborted) return Promise.resolve();
-  return new Promise<void>(resolve => {
+export function synthesize(text: string, language: string, rate: number, signal: AbortSignal, monitorStart = false) {
+  if (signal.aborted) return Promise.resolve();
+  const engine = window.speechSynthesis;
+  if (!engine) return monitorStart ? Promise.reject(new Error('Speech unavailable')) : Promise.resolve();
+  return new Promise<void>((resolve,reject) => {
     const utterance = new SpeechSynthesisUtterance(text);
-    const finish = () => {
+    let timeout: ReturnType<typeof setTimeout> | undefined;
+    let done = false;
+    const finish = (failed = false) => {
+      if (done) return;
+      done = true;
+      clearTimeout(timeout);
       signal.removeEventListener('abort', cancel);
-      resolve();
+      if (failed && monitorStart && !signal.aborted) reject(new Error('Speech failed'));
+      else resolve();
     };
     const cancel = () => {
-      window.speechSynthesis.cancel();
       finish();
+      engine.cancel();
     };
-    signal.addEventListener('abort', cancel);
     utterance.lang = language;
     utterance.rate = rate;
-    utterance.onend = utterance.onerror = finish;
-    window.speechSynthesis.speak(utterance);
+    if (monitorStart) {
+      // Arabic voices may be registered as ar-001 rather than ar-SA.
+      const lang = language.split('-')[0];
+      const voices = engine.getVoices().filter(v=>v.lang.split(/[-_]/)[0] === lang);
+      const voice = voices.find(v=>v.localService && v.lang===language) ??
+        voices.find(v=>v.localService) ?? voices.find(v=>v.lang===language) ?? voices[0];
+      if (voice) {
+        utterance.voice = voice;
+        utterance.lang = voice.lang;
+      }
+      timeout = setTimeout(()=>{ finish(true); engine.cancel(); }, 6000);
+      utterance.onstart = () => clearTimeout(timeout);
+    }
+    utterance.onend = () => finish();
+    utterance.onerror = () => finish(true);
+    signal.addEventListener('abort', cancel);
+    try { engine.speak(utterance); } catch { finish(true); }
   });
 }
