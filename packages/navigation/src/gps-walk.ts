@@ -54,7 +54,7 @@ export function walkDirectory(data: WalkDirectory, preference: RouteType) {
     const path = new Map<string, Edge>();
     const open = new Set([start]);
     while (open.size) {
-      const id = [...open].reduce((a,b)=>cost.get(a)! <= cost.get(b)! ? a : b);
+      const id = Array.from(open).reduce((a,b)=>cost.get(a)! <= cost.get(b)! ? a : b);
       if (id === end) {
         const result: Edge[] = [];
         for (let at=end; at!==start;) {
@@ -88,7 +88,7 @@ export function walkDirectory(data: WalkDirectory, preference: RouteType) {
     return {start,targets,signature};
   }
   function locate(xy: Position, accuracy: number, endId: string) {
-    const [first,second] = [...markers.values()].map(m=>({id:m.id,d:distance(xy,m.xy)})).sort((a,b)=>a.d-b.d);
+    const [first,second] = Array.from(markers.values()).map(m=>({id:m.id,d:distance(xy,m.xy)})).sort((a,b)=>a.d-b.d);
     if (!first || first.d>120) return 'outside';
     if (blocked.has(first.id) && first.d<=15) return 'blocked';
     const certain = first.d<=15 && (!second || second.d-first.d>accuracy*2);
