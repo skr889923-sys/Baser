@@ -48,7 +48,10 @@ export default function DestinationScreen() {
   const theme = getInterfaceTheme(isHighContrast);
 
   const [searchQuery, setSearchQuery] = useState(() => useNavigationStore.getState().pendingDestination);
-  const [voiceSearch, setVoiceSearch] = useState(Boolean(searchQuery));
+  // A delayed directory load may complete while another mic press or alert
+  // is active. Only the still-current search may announce its results.
+  const [voiceSearch, setVoiceSearch] = useState<{revision: number; alternatives?: string[]} | null>(
+    () => searchQuery ? {revision: VoiceService.revision} : null);
   const [selectedCategory, setSelectedCategory] = useState<CategoryFilter>('all');
   const [points, setPoints] = useState<LocatedPoint[]>([]);
   const [loading, setLoading] = useState(true);
@@ -57,7 +60,7 @@ export default function DestinationScreen() {
   const request = useRef(0);
   const [cursor, setCursor] = useState<number | null>(null);
   const list = useRef<FlatList<LocatedPoint>>(null);
-  useFocusEffect(useCallback(() => () => setVoiceSearch(false), []));
+  useFocusEffect(useCallback(() => () => setVoiceSearch(null), []));
   const loadPoints = useCallback(async () => {
     const version = ++request.current;
     setLoading(true);
@@ -100,6 +103,7 @@ export default function DestinationScreen() {
       ].join(' ')),
 
   })),[points]);
+  const spokenNames = useMemo(() => points.map(point => language === 'ar' ? point.name_ar : point.name_en), [points, language]);
   const filterPoints = (text: string, category: CategoryFilter) => {
     const query = directoryKey(text);
     return indexed.flatMap(({point,names,key}) => {
@@ -132,6 +136,9 @@ export default function DestinationScreen() {
     ], language);
   };
   function search(query: string, alternatives?: string[]) {
+    if (query === searchQuery && voiceSearch?.revision === VoiceService.revision) {
+      alternatives ??= voiceSearch.alternatives;
+    }
     let results = filterPoints(query, 'all');
     if (!results.length && alternatives?.length) {
       const match = alternativeName(query, alternatives, indexed.map(hit=>hit.names));
@@ -142,10 +149,11 @@ export default function DestinationScreen() {
     }
     setSearchQuery(query);
     setSelectedCategory('all');
-    setVoiceSearch(loading);
     setCursor(results.length ? 0 : null);
     list.current?.scrollToOffset({ offset: 0, animated: false });
-    return announceResults(results, 0);
+    const reply = announceResults(results, 0);
+    setVoiceSearch(loading ? {revision: VoiceService.revision, alternatives} : null);
+    return reply;
   }
   function choose(kind: 'next' | 'previous' | 'open' | 'first' | 'second' | 'openFirst' | 'openSecond') {
     const current=cursor??(searchQuery.trim() && filteredPoints.length?0:null);
@@ -205,14 +213,14 @@ export default function DestinationScreen() {
           placeholderTextColor={theme.textSoft}
           value={searchQuery}
           onFocus={() => VoiceService.stop()}
-          onChangeText={value => { setCursor(null); setVoiceSearch(false); setSearchQuery(value); }}
+          onChangeText={value => { setCursor(null); setVoiceSearch(null); setSearchQuery(value); }}
           onSubmitEditing={() => void announceResults(filteredPoints)}
           returnKeyType="search"
           accessible={true}
           accessibilityLabel={language === 'ar' ? 'حقل البحث عن الوجهة' : 'Destination search field'}
           accessibilityHint={language === 'ar' ? 'اكتب اسم الوجهة ثم اضغط إدخال لسماع عدد النتائج' : 'Type a destination and press enter to hear result count'}
         />
-        <VoiceCommands screen="destination" initial={voiceSearch && !loading ? searchQuery : ''}
+        <VoiceCommands screen="destination" initial={voiceSearch?.revision === VoiceService.revision && !loading ? searchQuery : ''} places={spokenNames}
           search={search} choose={choose} />
       </View>
 

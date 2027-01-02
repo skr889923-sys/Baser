@@ -34,8 +34,10 @@ export async function runTurns(turns: TurnBudget, session: Session, initialReply
     if (reply) {
       const revision = session.revision();
       await reply;
-      if (!turns.remaining) return;
-      await new Promise(resolve => setTimeout(resolve, 350));
+      if (!turns.remaining || revision !== session.revision() || !session.active() || Date.now() >= turns.expires) return;
+      // Leave a short gap for speaker echo. Native audio release is also
+      // checked separately before every microphone start.
+      await new Promise(resolve => setTimeout(resolve, 200));
       if (revision !== session.revision() || !session.active() || Date.now() >= turns.expires) return;
     }
     if (!turns.remaining) return;

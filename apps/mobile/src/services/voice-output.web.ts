@@ -1,7 +1,11 @@
 // A single media element can retain browser playback permission across prompts.
 let player: HTMLAudioElement | undefined;
 
+// Browser cancellation is synchronous. Keep recognition in the tap's user gesture.
+export function waitForSilence() { return undefined; }
+
 export function playRecording(url: string, rate: number, signal: AbortSignal): Promise<boolean> {
+  if (signal.aborted) return Promise.resolve(false);
   const audio = player ??= new Audio();
   return new Promise(resolve => {
     let done = false;

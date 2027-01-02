@@ -1,6 +1,19 @@
-import { routeSummaryAr, guidanceText, quietText } from '@baser/navigation';
+import { routeSummaryAr, guidanceText, quietText, recordingLanguage } from '@baser/navigation';
 import { clipFor, loadVoices, setPreferences, useVoiceCatalog, type Language, type VoicePart } from './voice-catalog';
-import { playRecording, synthesize } from './voice-output';
+import { playRecording, synthesize, waitForSilence } from './voice-output';
+
+function waitForCatalog(ready: Promise<void>, signal: AbortSignal) {
+  return new Promise<void>(resolve => {
+    const timer = setTimeout(finish, 900);
+    function finish() {
+      clearTimeout(timer);
+      signal.removeEventListener('abort', finish);
+      resolve();
+    }
+    signal.addEventListener('abort', finish);
+    void ready.then(finish, finish);
+  });
+}
 
 class VoiceService {
   private last?: { parts: VoicePart[]; language: Language };
@@ -14,7 +27,7 @@ class VoiceService {
     return this.speakParts([{ text, key }], language);
   }
 
-  public async speakParts(parts: VoicePart[], language = this.language, onSpeechError?: () => void): Promise<void> {
+  public speakParts(parts: VoicePart[], language = this.language, onSpeechError?: () => void): Promise<void> {
     // Sanitize before replay caching and clip selection, including stale QR and route text.
     parts = parts.map(part => {
       const text = part.key?.startsWith('route_step.') ? quietText(part.text, language)
@@ -22,6 +35,21 @@ class VoiceService {
       return text === part.text ? part : { text };
     });
     this.last = { parts, language };
+    return this.play(parts, language, onSpeechError);
+  }
+
+  // Test speech belongs to the settings session. Keep it out of instruction
+  // replay, and stop the echo if the user leaves or hides the app.
+  public readBack(text: string, language: Language, session: AbortSignal) {
+    if (session.aborted) return;
+    const reply = this.play([{text}], language);
+    const echo = this.current;
+    const cancel = () => echo?.abort();
+    session.addEventListener('abort', cancel);
+    return reply.finally(() => session.removeEventListener('abort', cancel));
+  }
+
+  private async play(parts: VoicePart[], language: Language, onSpeechError?: () => void) {
     if (useVoiceCatalog.getState().fallback) useVoiceCatalog.setState({ fallback: false });
     this.stop();
     if (this.isMuted) return;
@@ -31,12 +59,13 @@ class VoiceService {
     try {
       const ready = loadVoices();
       const catalog = useVoiceCatalog.getState();
-      const waitForClip = parts.some(part => part.key && !part.key.startsWith('emergency.'));
-      if (!catalog.voices.length && catalog.selected !== 'device' && waitForClip) {
-        // A slow catalogue must not block the initial prompt indefinitely.
-        let timer: ReturnType<typeof setTimeout> | undefined;
-        await Promise.race([ready, new Promise(resolve => { timer = setTimeout(resolve, 900); })]);
-        clearTimeout(timer);
+      // Never hold an alert or an unsupported recording language behind a download.
+      const urgent = parts.some(({ key }) => key?.startsWith('emergency.') ||
+        key === 'navigation.danger' || key === 'navigation.caution' || key === 'navigation.deviation_warning');
+      if (!urgent && !catalog.voices.length && catalog.selected !== 'device' &&
+          parts.some(({ key }) => key && recordingLanguage(key) === language)) {
+        await waitForCatalog(ready, signal);
+        if (signal.aborted) return;
       }
       const { rate } = useVoiceCatalog.getState();
       // Keep a complete instruction in a single utterance when no clips match.
@@ -58,10 +87,12 @@ class VoiceService {
           if (!signal.aborted) useVoiceCatalog.setState({ fallback: true });
         }
         if (signal.aborted) return;
-        await synthesize(text, language === 'ar' ? 'ar-SA' : 'en-US', rate * 0.9, signal, !!onSpeechError);
+        await synthesize(text, language === 'ar' ? 'ar-SA' : 'en-US', rate * 0.9, signal, true);
       }
     } catch {
       if (!signal.aborted) {
+        // Invalidate follow-up listening if the reply failed or timed out.
+        this.stop();
         if (onSpeechError) onSpeechError();
         else console.warn('[VoiceService] Speech unavailable');
       }
@@ -76,6 +107,10 @@ class VoiceService {
     const controller = new AbortController();
     this.current = controller;
     return controller;
+  }
+
+  public waitForSilence() {
+    return waitForSilence();
   }
 
   public stop(): void {

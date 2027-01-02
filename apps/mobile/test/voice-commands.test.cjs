@@ -123,12 +123,21 @@ test('browser microphone does not announce listening before recognition starts o
 });
 
 test('recognition errors distinguish speech service, microphone, permissions and silence',()=>{
-  for (const [error,expected] of [['network','network'],['audio-capture','microphone'],['language-not-supported','language'],['not-allowed','denied'],['no-speech','empty']]){
+  for (const [error,expected] of [['network','network'],['audio-capture','microphone'],['language-not-supported','language'],['not-allowed','denied'],['no-speech','empty'],['speech-timeout','empty']]){
     const {engine,results}=mockInput();
     engine.onerror({error});
     assert.equal(results.length,1);
     assert.equal(results[0].error,expected);
   }
+});
+
+test('Arabic speech follows the selected dialect even on a device with a different display language', () => {
+  const {recognitionLocale} = service('recognition', {navigator:{language:'en-US', languages:['en-US','ar_EG']}});
+  assert.equal(recognitionLocale('ar','auto'), 'ar-EG');
+  assert.equal(recognitionLocale('ar','ar-SA'), 'ar-SA');
+  assert.equal(recognitionLocale('en','ar-EG'), 'en-US');
+  assert.equal(recognitionLocale('ar','auto',['en-US','ar-SA']), 'ar-SA');
+  assert.equal(recognitionLocale('ar','ar-EG',['en-US','ar-SA']), 'ar-EG');
 });
 
 test('web trial follow-up words are contextual and do not trigger emergency actions',()=>{
@@ -147,6 +156,65 @@ test('web combines finalized segments without executing partial or negated input
   result({results:[part('ابحث عن'),part('كلية التربية')]});
   assert.equal(results[0]?.text,'ابحث عن كلية التربية');
   assert.equal(parseCommand('لا تعيد حساب المسار','walk').kind,'unknown');
+});
+
+test('web previews the complete phrase, and finishing capture still waits for the engine correction', () => {
+  let mic, stops=0, processing=0;
+  class Engine {
+    start() { mic=this; this.onstart(); }
+    stop() { stops++; }
+    abort() {}
+  }
+  const previews=[], replies=[];
+  const input=service('voice-input',{SpeechRecognition:Engine});
+  const done=input.listenOnce('ar',new AbortController().signal, r=>replies.push(r),undefined,true,{
+    dialect:'ar-EG', onPreview:t=>previews.push(t), onProcessing:()=>processing++,
+  });
+  assert.equal(mic.interimResults,true);
+  assert.equal(mic.lang,'ar-EG');
+  const part=(transcript,isFinal=true)=>({0:{transcript},isFinal});
+  const receive=mic.onresult;
+  receive({results:[part('ابحث عن'),part('الكلية',false)]});
+  assert.deepEqual(previews,['ابحث عن الكلية']);
+  done();
+  done();
+  assert.equal(stops,1);
+  assert.equal(processing,1);
+  assert.equal(replies.length,0);
+  receive({results:[part('ابحث عن'),part('المكتبة')]});
+  assert.equal(replies[0].text,'ابحث عن المكتبة');
+  receive({results:[part('متأخر',false)]});
+  assert.equal(previews.length,1);
+});
+
+test('a late speaker gets time to finish, but repeated drafts cannot keep the mic open or become commands', () => {
+  let now=0, mic, timer, deadline;
+  const replies=[];
+  class Engine {
+    start(){ mic=this; this.onstart(); }
+    abort(){ this.aborted=true; }
+  }
+  const input=service('voice-input',{
+    SpeechRecognition:Engine, Date:{now:()=>now},
+    setTimeout(fn,ms){timer=fn;deadline=now+ms;return fn;},
+    clearTimeout(fn){if(timer===fn) timer=undefined;},
+  });
+  input.listenOnce('ar',new AbortController().signal,r=>replies.push(r),undefined,false,{onPreview(){}});
+  assert.equal(deadline,12000);
+  now=11000;
+  mic.onspeechstart();
+  assert.equal(deadline,20000);
+  const receive=mic.onresult;
+  now=19000;
+  receive({results:[{0:{transcript:'أوقف الرحلة'},isFinal:false}]});
+  assert.equal(deadline,20000);
+  mic.onspeechend();
+  assert.equal(deadline,24000);
+  timer();
+  receive({results:[{0:{transcript:'أوقف الرحلة'},isFinal:true}]});
+  assert.equal(mic.aborted,true);
+  assert.equal(replies.length,1);
+  assert.equal(replies[0].error,'unclear');
 });
 
 test('natural search and GPS requests stay scoped to the intended screens',()=>{

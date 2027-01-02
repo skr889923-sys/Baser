@@ -47,7 +47,7 @@ function setup(options = {}) {
   const deps = { '../lib/field-mode': {campusWeb:false}, '@baser/navigation': shared, zustand: { create }, 'react-native': { Platform: { OS: 'web' } },
     'expo-secure-store': {}, '../lib/supabase': { supabase } };
   const catalog = service('voice-catalog', deps, { window });
-  const output = {
+  const output = options.output ?? {
     async playRecording(url, rate, signal) {
       events.push(['play', url, rate]);
       if (options.play) return options.play(signal);
@@ -91,19 +91,37 @@ test('old emergency claims, edited instructions, and incorrect languages cannot 
 test('stop while fetching and mute during playback suppress all late output', async () => {
   let release;
   const hold = new Promise(resolve => { release = resolve; });
-  const { voice, events } = setup({ hold, play: signal => new Promise(resolve => {
+  const { voice, events, catalog } = setup({ hold, play: signal => new Promise(resolve => {
     signal.addEventListener('abort', () => resolve(false));
   }) });
   const first = voice.speak('قديم', 'ar', 'home.intro');
   voice.stop();
+  assert.equal(await Promise.race([first.then(() => 'cancelled'), tick().then(() => 'waiting')]), 'cancelled');
   release();
-  await first;
+  await catalog.loadVoices();
   assert.equal(events.length, 0);
   const second = voice.speakParts([{ key: 'home.intro', text: 'الرئيسية' }, { text: 'تابع' }], 'ar');
   assert.equal(voice.toggleMute(), true);
   await second;
   await voice.speak('صامت');
   assert.deepEqual(events, [['play', clips[1].audio_url, 1]]);
+});
+
+test('urgent navigation and incompatible recording languages never wait for the catalogue', async () => {
+  let release;
+  const hold = new Promise(resolve => { release = resolve; });
+  const { voice, events } = setup({ hold });
+  const warning = voice.speakParts([
+    { text: 'خطر.', key: 'navigation.danger' },
+    { text: 'توقف.', key: 'route_step.step.instruction' },
+  ], 'ar');
+  const english = voice.speak('Welcome', 'en', 'onboarding.welcome');
+  await tick();
+  const beforeLoad = events.slice();
+  release();
+  await Promise.all([warning, english]);
+  assert.deepEqual(beforeLoad, [['tts', 'خطر. توقف.', 'ar-SA'], ['tts', 'Welcome', 'en-US']]);
+  assert.deepEqual(events, beforeLoad);
 });
 
 test('a new announcement interrupts a pending clip without triggering its fallback', async () => {
@@ -151,11 +169,91 @@ test('a cancelled native load cannot play when it eventually resolves', async ()
   const controller = new AbortController();
   const result = output.playRecording(clips[0].audio_url, 1, controller.signal);
   controller.abort();
+  assert.equal(output.waitForSilence(), undefined);
   release();
   assert.equal(await result, false);
   await tick();
   assert.equal(played, false);
   assert.equal(unloaded, true);
+});
+
+test('an active native recording releases its player before microphone handoff', async () => {
+  let unload;
+  class Sound {
+    setOnPlaybackStatusUpdate() {}
+    async loadAsync() {}
+    async playAsync() {}
+    unloadAsync() { return new Promise(resolve => { unload = resolve; }); }
+  }
+  const output = service('voice-output', { 'expo-av': { Audio: { Sound } }, 'expo-speech': {} });
+  const { voice } = setup({ output });
+  const prompt = voice.speak('الرئيسية', 'ar', 'home.intro');
+  await tick();
+  const mic = voice.beginListening();
+  const quiet = voice.waitForSilence();
+  await prompt;
+  assert.ok(quiet);
+  assert.equal(voice.waitForSilence(), quiet);
+  unload();
+  assert.equal(await quiet, true);
+  assert.equal(voice.waitForSilence(), undefined);
+  assert.equal(mic.signal.aborted, false);
+});
+
+test('a newer alert interrupts microphone handoff and waits for native speech to stop', async () => {
+  let stop;
+  const spoken = [];
+  const speech = {
+    speak(text, options) { spoken.push({ text, options }); },
+    stop() { return new Promise(resolve => { stop = resolve; }); },
+  };
+  const output = service('voice-output', { 'expo-av': {}, 'expo-speech': speech });
+  const { voice } = setup({ output });
+  const first = voice.speak('النتيجة الأولى');
+  const mic = voice.beginListening();
+  const quiet = voice.waitForSilence();
+  assert.ok(quiet);
+  const alert = voice.speak('توقف');
+  assert.equal(mic.signal.aborted, true);
+  await first;
+  assert.equal(spoken.length, 1);
+  stop();
+  assert.equal(await quiet, true);
+  assert.equal(spoken[1].text, 'توقف');
+  spoken[0].options.onStart();
+  spoken[0].options.onStopped();
+  spoken[1].options.onDone();
+  await alert;
+  assert.equal(voice.waitForSilence(), undefined);
+});
+
+test('native speech handles missing callbacks and rejects an unconfirmed microphone handoff', async () => {
+  let prompt, timer, stops = 0;
+  const speech = {
+    speak(_, options) { prompt = options; },
+    stop() { stops++; return new Promise(() => {}); },
+  };
+  const output = service('voice-output', { 'expo-av': {}, 'expo-speech': speech }, {
+    setTimeout(cb) { timer = cb; return cb; },
+    clearTimeout(cb) { if (timer === cb) timer = null; },
+  });
+  const { voice } = setup({ output });
+  for (const mode of ['no-start', 'no-end', 'error']) {
+    const reply = voice.speak('حاول مجدداً');
+    const revision = voice.revision;
+    if (mode === 'no-end') prompt.onStart();
+    if (mode === 'error') prompt.onError(new Error('unavailable'));
+    else {
+      timer();
+      const quiet = voice.waitForSilence();
+      timer();
+      assert.equal(await quiet, false);
+    }
+    await reply;
+    assert.notEqual(voice.revision, revision, 'failed speech must end follow-up listening');
+    assert.equal(voice.waitForSilence(), undefined);
+  }
+  assert.equal(stops, 2);
 });
 
 test('monitored walking speech selects a local Arabic voice and handles error, timeout and deliberate cancellation separately', async()=>{
@@ -170,6 +268,7 @@ test('monitored walking speech selects a local Arabic voice and handles error, t
     setTimeout(cb){timer=cb;return 1;},clearTimeout(){timer=null;}
   });
   const c=new AbortController();
+  assert.equal(output.waitForSilence(),undefined);
   const speak=()=>output.synthesize('مبنى أ','ar-SA',1,c.signal,true);
   const first=speak();assert.equal(prompt.voice,local);
   prompt.onstart();assert.equal(typeof timer,'function');prompt.onend();await first;assert.equal(timer,null);

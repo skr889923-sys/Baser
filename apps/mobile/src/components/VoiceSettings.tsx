@@ -3,6 +3,8 @@ import { StyleSheet, TouchableOpacity, View } from 'react-native';
 import { guidanceAr } from '@baser/navigation';
 import { activeVoice, loadVoices, useVoiceCatalog, type Language } from '../services/voice-catalog';
 import VoiceService from '../services/VoiceService';
+import { useNavigationStore } from '../store/useNavigationStore';
+import { VoiceCommands } from './VoiceCommands';
 import { ActionTile, PrimaryButton, SectionHeader, type InterfaceTheme } from './BlindInterface';
 import { AppText as Text } from './Typography';
 
@@ -12,6 +14,12 @@ const rates = [
   { value: 1.25, ar: 'أسرع', en: 'Faster' },
 ];
 
+const dialects = [
+  { value: 'auto', label: 'تلقائي' },
+  { value: 'ar-SA', label: 'السعودية' },
+  { value: 'ar-EG', label: 'المصرية' },
+] as const;
+
 export function VoiceSettings({ language, theme, muted }: {
   language: Language; theme: InterfaceTheme; muted: boolean;
 }) {
@@ -19,6 +27,7 @@ export function VoiceSettings({ language, theme, muted }: {
   const { voices, status, rate, selected, fallback } = catalog;
   const voice = activeVoice(catalog);
   const ar = language === 'ar';
+  const dialect = useNavigationStore(state => state.speechDialect);
   const preview = (sample = voice) => {
     if (!ar) return void VoiceService.speak('This is a sample of the guidance voice.', 'en');
     if (sample?.clips.has('onboarding.welcome')) {
@@ -35,6 +44,26 @@ export function VoiceSettings({ language, theme, muted }: {
 
   return (
     <View>
+      <SectionHeader theme={theme} title={ar ? 'التعرّف على الكلام' : 'Speech recognition'} />
+      {ar && <>
+        <Text style={[styles.note, { color: theme.textMuted }]}>
+          اختر لهجة التعرّف على كلامك. يتبع الخيار التلقائي لغة الجهاز ولا يغيّر صوت الإرشاد.
+        </Text>
+        <View style={styles.rates}>
+          {dialects.map(({value, label}) => (
+            <TouchableOpacity key={value} accessibilityRole="button" accessibilityLabel={'لهجة التعرّف، ' + label}
+              accessibilityState={{ selected: dialect === value }}
+              style={[styles.rate, { backgroundColor: dialect === value ? theme.accent : theme.surface, borderColor: theme.border }]}
+              onPress={() => {
+                useNavigationStore.setState({speechDialect: value});
+                void VoiceService.speak('لهجة التعرّف، ' + label, 'ar');
+              }}>
+              <Text style={[styles.rateText, { color: dialect === value ? theme.buttonText : theme.text }]}>{label}</Text>
+            </TouchableOpacity>
+          ))}
+        </View>
+      </>}
+      <VoiceCommands screen="test" />
       <SectionHeader theme={theme} title={ar ? 'صوت الإرشاد' : 'Guidance voice'} />
       <Text style={[styles.note, { color: theme.textMuted }]} accessibilityLiveRegion="polite">{message}</Text>
       {voices.map(item => {

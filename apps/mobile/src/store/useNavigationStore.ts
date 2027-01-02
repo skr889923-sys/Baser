@@ -5,6 +5,7 @@ import CampusNetworkService from '../services/CampusNetworkService';
 import { Route, RouteStep, NavigationPoint } from '@baser/types';
 import NavigationService from '../services/NavigationService';
 import VoiceService from '../services/VoiceService';
+import type { SpeechDialect } from '../services/recognition';
 
 interface NavigationState {
   pendingDestination: string;
@@ -22,6 +23,7 @@ interface NavigationState {
   destinationPoint: NavigationPoint | null;
   deviationCount: number;
   language: 'ar' | 'en';
+  speechDialect: SpeechDialect;
   routeTypePreference: 'fastest' | 'safe_accessible' | 'wheelchair' | 'blind_friendly';
   isHighContrast: boolean;
   isMuted: boolean;
@@ -101,6 +103,7 @@ export const useNavigationStore = create<NavigationState>((set, get) => {
     destinationPoint: null,
     deviationCount: 0,
     language: 'ar',
+    speechDialect: 'auto',
     routeTypePreference: 'safe_accessible',
     isHighContrast: false,
     isMuted: false,

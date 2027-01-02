@@ -14,10 +14,10 @@ export async function saveAnalyticsConsent(enabled: boolean) {
 
 const key = campusWeb ? 'baser.field.settings.v1' : 'baser.navigation.settings.v1';
 type Preferences = Pick<ReturnType<typeof useNavigationStore.getState>,
-  'language' | 'isHighContrast' | 'routeTypePreference' | 'favorites'>;
+  'language' | 'speechDialect' | 'isHighContrast' | 'routeTypePreference' | 'favorites'>;
 
-function encode({ language, isHighContrast, routeTypePreference, favorites }: Preferences) {
-  return JSON.stringify({ language, isHighContrast, routeTypePreference, favorites });
+function encode({ language, speechDialect, isHighContrast, routeTypePreference, favorites }: Preferences) {
+  return JSON.stringify({ language, speechDialect, isHighContrast, routeTypePreference, favorites });
 }
 
 let ready: Promise<void> | undefined;
@@ -37,6 +37,7 @@ async function initialize() {
       const data = JSON.parse(raw);
       const saved: Partial<Preferences> = {};
       if (data.language === 'ar' || data.language === 'en') saved.language = data.language;
+      if (['auto', 'ar-SA', 'ar-EG'].includes(data.speechDialect)) saved.speechDialect = data.speechDialect;
       if (typeof data.isHighContrast === 'boolean') saved.isHighContrast = data.isHighContrast;
       if (['safe_accessible','wheelchair','blind_friendly','fastest'].includes(data.routeTypePreference)) {
         saved.routeTypePreference = data.routeTypePreference;
