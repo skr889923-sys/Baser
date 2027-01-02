@@ -45,8 +45,8 @@ test('preview is scoped and resumable, and conflicts stop before changing point 
     instruction_ar:'توجه من نقطة توجيه 025 إلى نقطة توجيه 012 لمسافة 98 متر.',instruction_en:'Proceed from Waypoint 025 to Waypoint 012 for 98 meters.',distance_meters:98};
   const rows=waypointChanges(points,[route],[step]);
   assert.equal(rows.length,85);
-  assert.equal(rows[0].patch.instruction_ar,'واصل السير لمسافة 98 مترًا باتجاه معهد كونفوشيوس.');
-  assert.equal(rows[0].patch.instruction_en,'Continue for 98 meters toward Confucius Institute.');
+  assert.equal(rows[0].patch.instruction_ar,'واصل السير لمسافة 98 مترًا.');
+  assert.equal(rows[0].patch.instruction_en,'Continue straight for 98 meters.');
   assert.equal(rows[0].match.warning_level,'caution');
   assert.deepEqual(Object.keys(rows[0].patch),['instruction_ar','instruction_en']);
   assert.equal(waypointChanges(points.map(nav.publicPoint),[nav.publicRoute(route)],[nav.publicStep(step)]).length,0);
@@ -61,9 +61,27 @@ test('authored turning instructions and hazards survive in both languages',()=>{
     instruction_ar:'انعطف يسارًا عند نقطة توجيه ٠٢٤. انتبه للدرج بعد 12.5 متر.',
     instruction_en:'Turn left at Waypoint 024. Watch for stairs in 12.5 meters.'};
   const mapped=nav.publicStep(source);
-  assert.match(mapped.instruction_ar,/يسارًا.*الآداب.*انتبه للدرج.*12.5/);
-  assert.match(mapped.instruction_en,/left.*Arts.*stairs.*12.5/);
+  assert.match(mapped.instruction_ar,/يسارًا.*انتبه للدرج.*12.5/);
+  assert.match(mapped.instruction_en,/left.*stairs.*12.5/);
+  assert.doesNotMatch(mapped.instruction_ar+mapped.instruction_en,/٠٢٤|024|الآداب|Arts/);
   assert.equal(mapped.warning_level,'caution');
   assert.deepEqual(nav.publicStep(mapped),mapped);
   assert.notEqual(nav.guidanceText('البوابة الرئيسية · نقطة 1','ar'),nav.guidanceText('البوابة الرئيسية · نقطة 2','ar'));
+});
+
+test('movement scripts omit origin, target and descriptive junction names without stripping safety text',()=>{
+  for(const [direction,ar,en] of [
+    ['straight','واصل السير لمسافة 98 مترًا باتجاه معهد كونفوشيوس.','Continue for 98 meters toward Confucius Institute.'],
+    ['straight','توجه من بوابة عثمان إلى كلية الزراعة لمسافة 98 متر.','Proceed from Osman gate to Agriculture for 98 meters.'],
+    ['slight_left','مِل قليلًا إلى اليسار باتجاه تفرّع مبنيَي أ وب بكلية الآداب. مسافة الخطوة 98 متر.','Bear left toward Junction for Faculty of Arts buildings A and B. Step distance 98 metres.'],
+  ]){
+    const source={direction,distance_meters:98,instruction_ar:ar,instruction_en:en};
+    const result=nav.publicStep(source);
+    assert.deepEqual(result,{...source,...nav.movementInstruction(direction,98)});
+    assert.deepEqual(nav.publicStep(result),result);
+  }
+  const warning={direction:'straight',distance_meters:98,warning_level:'caution',
+    instruction_ar:'واصل السير لمسافة 98 مترًا باتجاه الباب. انتبه للدرج.',
+    instruction_en:'Continue for 98 meters toward the door. Beware of stairs.'};
+  assert.deepEqual(nav.publicStep(warning),warning);
 });

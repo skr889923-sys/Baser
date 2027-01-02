@@ -1,4 +1,4 @@
-import { campusGuide, inCampus, relativeTurn, type ReferenceMap, type MapReading, distance, fixLifetime, gpsPosition, trackMarker, walkDirectory,
+import { campusGuide, inCampus, type WalkTurn, type ReferenceMap, type MapReading, distance, fixLifetime, gpsPosition, trackMarker, walkDirectory,
   type GpsPlan, type WalkDirectory, type WalkFix, type WalkMarker } from '@baser/navigation';
 import type { RouteType } from '@baser/types';
 
@@ -10,6 +10,7 @@ export type GpsView = {
   meters?: number;
   accuracy?: number;
   map?: MapReading;
+  routine?: boolean;
 };
 
 // One session per explicit user gesture. No browser coordinates leave this closure.
@@ -33,14 +34,19 @@ export function gpsSession(endId: string, preference: RouteType, ar: boolean,
   let caution=false;
   let restrictions='', deviations=0, deviationAt=-Infinity;
   const unavailable=t('توقف. لا يوجد اتصال مناسب بالخريطة هنا. استعن بالمرافق.','Stop. No suitable map connection here. Ask your companion.');
-  const turnName=(turn:ReturnType<typeof relativeTurn>)=>(ar?
-    {left:'يسارًا',right:'يمينًا',back:'للخلف',straight:'للأمام'}:
-    {left:'left',right:'right',back:'back',straight:'straight'})[turn];
+  const turnName=(turn:Exclude<WalkTurn,'conflict'>)=>(ar?
+    {left:'يسارًا',right:'يمينًا',back:'للخلف',straight:'للأمام',slight_left:'قليلًا إلى اليسار',slight_right:'قليلًا إلى اليمين'}:
+    {left:'left',right:'right',back:'back',straight:'straight',slight_left:'slightly left',slight_right:'slightly right'})[turn];
   let monitor: ReturnType<typeof trackMarker> | undefined;
   let request: AbortController | undefined;
   let watch: number | undefined, timer: number | undefined;
   let disposed=false, verified=0, lastSpeech=0, spokenDistance=Infinity;
-  let started=Date.now(), sampleRequested=0, approaching=false;
+  let started=Date.now(), sampleRequested=0, announcedTurn=-1;
+  let lastCue='';
+  const conflict=t('توقف. اتجاه الانعطاف غير مؤكد. تحقّق من الممر مع المرافق قبل المتابعة.',
+    'Stop. Conflicting turn directions. Check the walkway with your companion before continuing.');
+  const remaining=(plan:GpsPlan,index:number,meters:number)=>
+    plan.lengths.slice(index+1).reduce((total,length)=>total+length,meters);
 
   function show(next:GpsView,speak=true) {
     if (disposed) return;
@@ -118,7 +124,7 @@ export function gpsSession(endId: string, preference: RouteType, ar: boolean,
       const direct=distance(xy,plan.targets[0].xy);
       const message=(caution?t('تنبيه، سجّل الدليل تحذيرًا قرب هذه الوجهة. ','Caution recorded near this destination. '):'')+t('المسافة المباشرة نحو '+format(direct)+'. قد تمر الخريطة بمحاذاة طرق سيارات. لا تبدأ إلا مع مرافق مبصر يتحقق من ممر المشاة.',
         'Direct distance about '+format(direct)+'. Routes may follow vehicle roads. Only start with a sighted companion who checks the walkway.');
-      show({phase:'ready',plan,meters:direct,accuracy,message,map:{meters:direct,stage:'entry',message,speak:false,reroutes:0,turns:[]}},view.phase!=='ready');
+      show({phase:'ready',plan,meters:direct,accuracy,message,map:{meters:direct,stage:'entry',message,speak:false,routine:false,reroutes:0,turns:[]}},view.phase!=='ready');
       return;
     }
     const plan=directory.locate(xy,accuracy,endId);
@@ -126,9 +132,10 @@ export function gpsSession(endId: string, preference: RouteType, ar: boolean,
       'Outside the trial area. Retry near a campus landmark.'));
     if (plan==='blocked') return stop(t('هذه النقطة غير مناسبة لتجربة المشي. راجع المرافق.','This point is unavailable for the walking trial. Check with your companion.'));
     const first=plan.targets[0];
-    const meters=distance(xy,first.xy);
-    const message=plan.start ? t('البداية المحتملة عند '+label(plan.start)+'، ثم '+label(first)+'. تأكد من البداية والممر مع المرافق قبل الضغط على بدء.',
-      'Possible start at '+label(plan.start)+', then '+label(first)+'. Confirm the start and walkway with your companion before starting.')
+    const meters=remaining(plan,0,distance(xy,first.xy));
+    const destination=label(plan.targets[plan.targets.length-1]);
+    const message=plan.start ? t('المسار إلى '+destination+' نحو '+format(meters)+'. تحقّق من البداية وممر المشاة مع المرافق قبل البدء.',
+      'Route to '+destination+', about '+format(meters)+'. Confirm the start and walkway with your companion before starting.')
       : t('لا يوجد مسار مؤكد من موقعك. المسافة المباشرة إلى الوجهة نحو '+format(meters)+'. يمكنك متابعة المسافة فقط دون تعليمات سير.',
         'No confirmed route here. Direct distance about '+format(meters)+'. Distance tracking only, without walking directions.');
     show({phase:'ready',plan,meters,accuracy,message},view.phase!=='ready' || view.plan?.signature!==plan.signature);
@@ -141,7 +148,7 @@ export function gpsSession(endId: string, preference: RouteType, ar: boolean,
     if(!map) return stop(unavailable);
     const message=check?t('توقف. تحقق من '+label(plan.targets[0])+' مع المرافق ثم أكّد الوصول.',
       'Stop. Verify '+label(plan.targets[0])+' with your companion before confirming arrival.'):map.message;
-    show({phase:check?'check':'walking',plan,index:0,map,meters:map.meters,accuracy,message},
+    show({phase:check?'check':'walking',plan,index:0,map,meters:map.meters,accuracy,message,routine:!check && map.routine},
       check!==(view.phase==='check') || (!check && map.speak));
   }
   function recalculate(){
@@ -153,7 +160,7 @@ export function gpsSession(endId: string, preference: RouteType, ar: boolean,
     deviations=0;
     preview(fix);
   }
-  function progress(position: WalkFix,plan:GpsPlan,index:number,first=false) {
+  function progress(position: WalkFix,plan:GpsPlan,index:number,first=false): void {
     const result=monitor!(position,Date.now());
     if (result==='duplicate') return;
     if (result==='lost' || result==='jump') return stop(lost);
@@ -162,30 +169,69 @@ export function gpsSession(endId: string, preference: RouteType, ar: boolean,
       if(deviations>=3) return recalculate();
       return show({phase:'walking',plan,index,message:t('توقف. أتحقق من الانحراف.','Stop. Checking for a deviation.')},deviations===1);
     }
+    const recovering=deviations>0;
     deviations=0;
     if(guide) return mapProgress(position,plan,result.check);
-    const {meters,accuracy,check,bearing,receding}=result;
-    const target=label(plan.targets[index]);
-    const close=meters<=(approaching && !first ? 16 : 12);
-    const prev=index>0?plan.targets[index-1]:plan.start;
-    const upcoming=plan.targets[index+1];
-    const angle=prev && upcoming?relativeTurn(prev.xy,plan.targets[index].xy,upcoming.xy):'straight';
-    const turn=angle==='straight'?'':t(' النقطة التالية '+turnName(angle)+' بالنسبة للمسار.',' The next point is '+turnName(angle)+' relative to this leg.');
-    const message=check ? t('توقف. أنت قرب '+target+'. طابق المكان مع المرافق ثم أكّد.',
-        'Stop. Near '+target+'. Verify with your companion before confirming.')+turn
-      : close ? t('توقف وتحقق من '+target+' مع المرافق. المسافة نحو '+format(meters)+'.'+(meters>9?' لا تقترب إلا بإرشاد المرافق.':' انتظر ثبات الموقع.'),
-        'Stop and check '+target+' with your companion. About '+format(meters)+'.'+(meters>9?' Only approach with your companion.':' Wait for a stable fix.'))
-      : (receding?t('المسافة تزداد. تحقق مع المرافق. ','Distance increasing. Check with your companion. '):'') +
-        (first ? t('المسافة المباشرة إلى '+target+' نحو '+format(meters)+'.','Direct distance to '+target+', about '+format(meters)+'.')
-          : t('المسافة الآن نحو '+format(meters)+'.','About '+format(meters)+' now.')) +
-        (plan.start ? t(' تقع النقطة في جهة '+compass[bearing]+' تقريبًا.'+(first?' اتبع الممر مع المرافق.':''),
-          ' The point is roughly to the '+compass[bearing]+'.'+(first?' Stay on the walkway with your companion.':'')):'');
-    const speak=first || check!==(view.phase==='check') || close!==approaching ||
-      (Date.now()-lastSpeech>=9000 && Math.abs(meters-spokenDistance)>=10);
-    approaching=close;
-    const hint=first && index>0 && plan.start?relativeTurn((index>1?plan.targets[index-2]:plan.start).xy,prev!.xy,plan.targets[index].xy):'straight';
-    const cue=hint==='straight'?'':t('اتجاه النقطة '+turnName(hint)+' بالنسبة للمسار السابق. ','Point is '+turnName(hint)+' relative to the previous leg. ');
-    show({phase:check?'check':'walking',plan,index,meters,accuracy,message:cue+message},speak);
+    const {meters:gap,accuracy,bearing,receding}=result;
+    const final=index===plan.targets.length-1;
+    const meters=remaining(plan,index,gap);
+    const turn=plan.turns[index];
+    if (!final && turn==='conflict' && gap<=25) return stop(conflict);
+    if (!final && result.passed && view.phase!=='check') {
+      if (!navigator.onLine || Date.now()-verified>30000) return stop(network);
+      monitor=trackMarker(plan.targets[index],plan.targets[index+1]);
+      return progress(position,plan,index+1,true);
+    }
+
+    // Avoid reading out intermediate distances as if they were the distance
+    // to the destination. A run of straight segments has one spoken cue.
+    const previousTurn=index>0 ? plan.turns[index-1] : undefined;
+    const turned=first && previousTurn && previousTurn!=='straight' && previousTurn!=='conflict';
+    const manual=!final && (result.needsCheck || (view.phase==='check' && !first && result.check));
+    const check=final ? result.check : manual;
+    const remainingText=t('المتبقي نحو '+format(meters)+'.','About '+format(meters)+' remaining.');
+    let cue='distance', message=remainingText;
+    if (manual) {
+      cue='verify';
+      message=t('توقف. تعذّر التحقق من تقدّمك تلقائيًا. تأكد من موقعك مع المرافق قبل المتابعة.',
+        'Stop. Progress is uncertain. Verify your position with your companion before continuing.');
+    } else if (check) {
+      cue='arrival';
+      message=t('توقف. تحقّق من '+label(plan.targets[index])+' مع المرافق ثم أكّد الوصول.',
+        'Stop. Verify '+label(plan.targets[index])+' with your companion before confirming arrival.');
+    } else if (receding) {
+      cue='away';
+      message=t('توقف. المسافة تزداد. تحقق من الاتجاه مع المرافق.',
+        'Stop. Distance is increasing. Check the direction with your companion.');
+    } else if (final && gap<=12) {
+      cue='near';
+      message=t('توقف قرب الوجهة وانتظر ثبات الموقع. '+remainingText,
+        'Stop near the destination and wait for a stable fix. '+remainingText);
+    } else if (!final && gap<=9 && accuracy>5 && turn!=='straight') {
+      cue='uncertain';
+      message=t('توقف. تحقّق من المنعطف مع المرافق حتى تتحسن دقة الموقع.',
+        'Stop. Verify the bend with your companion until location accuracy improves.');
+    } else if (!final && gap<=25 && turn!=='straight' && turn!=='conflict') {
+      cue='turn';
+      message=t('بعد نحو '+format(gap)+' يتجه المسار '+turnName(turn)+'.',
+        'In about '+format(gap)+' the route bends '+turnName(turn)+'.');
+    } else if (plan.start) {
+      message=t('اتجاه المسار نحو '+compass[bearing]+'. ','Route heads '+compass[bearing]+'. ')+remainingText;
+    }
+    if (turned && !check && !receding && cue!=='uncertain') {
+      message=t('عند المنعطف يتجه المسار '+turnName(previousTurn)+'. تحقق مع المرافق. ',
+        'At the bend the route goes '+turnName(previousTurn)+'. Verify with your companion. ')+message;
+    }
+    if (first && index===0 && cue==='turn') {
+      message=t('اتجاه المسار نحو '+compass[bearing]+'. ','Route heads '+compass[bearing]+'. ')+message;
+    }
+    const urgent=cue!=='distance' && (cue!=='turn' ? lastCue!==cue : announcedTurn!==index);
+    const routine=cue==='distance' && Date.now()-lastSpeech>=20000 && Math.abs(meters-spokenDistance)>=30;
+    const speak=(first && index===0) || !!turned || urgent || recovering ||
+      (!first && (routine || (lastCue!==cue && ['verify','away','arrival','near','uncertain'].includes(lastCue))));
+    if(cue==='turn') announcedTurn=index;
+    lastCue=cue;
+    show({phase:check?'check':'walking',plan,index,meters,accuracy,message,routine:routine && !first && !recovering},speak);
   }
   function receive(position:WalkFix) {
     if (disposed) return;
@@ -213,6 +259,7 @@ export function gpsSession(endId: string, preference: RouteType, ar: boolean,
     const next=index+1;
     if (next===plan.targets.length) return stop(t('تم تأكيد الوصول إلى '+label(plan.targets[index])+'. انتهى تتبع الموقع.',
       'Confirmed arrival at '+label(plan.targets[index])+'. Location tracking stopped.'),true);
+    if (next===0) { lastCue=''; announcedTurn=-1; }
     monitor=trackMarker(next===0?plan.start:plan.targets[index],plan.targets[next]);
     progress(fix,plan,next,true);
   }

@@ -39,7 +39,7 @@ export default function WaypointUpgrade({ refresh }: { refresh: () => Promise<vo
   }
   return <details className="rounded-xl bg-white border p-4">
     <summary className="cursor-pointer font-bold">مراجعة أسماء نقاط التوجيه وتعليمات المسارات</summary>
-    <p className="my-3">تستبدل المعاينة رموز التوجيه بأوصاف المسارات بالعربية والإنجليزية في دليل الجامعة كاملًا. راجع المعالم ميدانيًا قبل اعتمادها للمشي. تبقى الروابط والمسافات والاتجاهات والتنبيهات كما هي.</p>
+    <p className="my-3">تختصر المعاينة تعليمات السير بالعربية والإنجليزية إلى الحركة والمسافة، وتُبقي أسماء النقاط للمراجعة الإدارية. راجع المعالم ميدانيًا قبل اعتمادها للمشي. تبقى الروابط والمسافات والاتجاهات والتنبيهات كما هي.</p>
     <button type="button" disabled={busy} className="secondary-action" onClick={() => run(false)}>معاينة التعديلات</button>
     <p role="status" className="my-2">{message}</p>
     {preview && preview.length > 0 && <>

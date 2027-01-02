@@ -74,7 +74,7 @@ export const useNavigationStore = create<NavigationState>((set, get) => {
     const index = currentStepIndex + delta;
     if (index === routeSteps.length) {
       set({ isGuiding: false });
-      void NavigationService.announceArrival(language === 'ar');
+      void NavigationService.announceArrival(language === 'ar', get().destinationPoint ?? undefined);
     } else {
       set({ currentStepIndex: index });
       void NavigationService.speakStep(routeSteps[index], language === 'ar');

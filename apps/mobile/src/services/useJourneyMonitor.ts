@@ -64,7 +64,12 @@ export function useJourneyMonitor() {
       }
       if (next === 'approaching' && !announced && previous === 'tracking') {
         announced = true;
-        void VoiceService.speak(ar ? 'تقترب من نهاية الخطوة. تحقّق من موقعك.' : 'Approaching the end of this step. Check your position.', language);
+        const upcoming = session.routeSteps[currentStepIndex + 1];
+        if (!upcoming) {
+          void VoiceService.speak(ar ? 'اقتربت من الوجهة. تحقّق من الوصول.' : 'Near the destination. Verify arrival.', language);
+        } else if (upcoming.warning_level !== 'none') {
+          void VoiceService.speak(ar ? 'تنبيه. تحقّق من المسار قبل المتابعة.' : 'Caution. Check the route before continuing.', language);
+        }
       }
       previous = next;
       if (next === 'checkpoint' && automatic && pilotEnabled && !session.isCheckingRoute) {

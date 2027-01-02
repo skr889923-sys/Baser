@@ -52,7 +52,7 @@ test('checkpoint needs distinct accurate fixes, rejects jumps and drift',()=>{
   assert.equal(track()(sample(1,0,0,11),1),'lost');
   assert.equal(track()(sample(1,NaN),1),'lost');
 });
-async function trial(data=directory(),end='C'){
+async function trial(data=directory(),end='C',ar=true){
   let now=1000,tick,emit,fail,cleared=0,current;
   const events={},spoken=[];
   const geo={watchPosition(cb,err,options){emit=cb;fail=err;assert.equal(options.maximumAge,0);assert.equal(options.enableHighAccuracy,true);return 0;},
@@ -61,20 +61,23 @@ async function trial(data=directory(),end='C'){
     addEventListener(k,fn){events[k]=fn;},removeEventListener(k){delete events[k];}};
   const context={exports:{},require:()=>nav,Date:{now:()=>now},window:browser,document:browser,navigator:{onLine:true,geolocation:geo},AbortController};
   vm.runInNewContext(source,context);
-  const session=context.exports.gpsSession(end,'safe_accessible',true,async()=>data,(v,say)=>{current=v;if(say)spoken.push(v.message);});
+  const session=context.exports.gpsSession(end,'safe_accessible',ar,async()=>data,(v,say)=>{current=v;if(say)spoken.push(v.message);});
   session.begin();await new Promise(resolve=>setImmediate(resolve));
   return {session,spoken,events,browser,fail,
-    send(x,accuracy=4){now+=1000;emit({timestamp:now,coords:{latitude:0,longitude:x*.000009,accuracy}});tick();},
+    send(x,accuracy=4,y=0){now+=1000;emit({timestamp:now,coords:{latitude:y*.000009,longitude:x*.000009,accuracy}});tick();},
     lapse(ms){now+=ms;tick();},confirm(){session.advance(current.plan.signature,current.index??-1);},
     get view(){return current;},get cleared(){return cleared;}};
 }
-test('spoken multi-leg walk requires companion at start, transition and arrival and releases watch 0',async()=>{
+test('multi-leg walk silently advances on reliable evidence but still requires start and arrival confirmation',async()=>{
   const t=await trial();
   t.send(0,40);assert.equal(t.view.phase,'waiting');
   t.send(0);assert.equal(t.view.phase,'ready');t.confirm();
   for(let i=1;i<=50;i++) {t.send(i);await new Promise(resolve=>setImmediate(resolve));}
-  assert.equal(t.view.phase,'check');assert.equal(t.view.index,0);
-  t.confirm();assert.equal(t.view.index,1);
+  assert.equal(t.view.phase,'walking');assert.equal(t.view.index,1);
+  assert.ok(Math.abs(t.view.meters-50)<1);
+  assert.equal(t.spoken.filter(s=>s.includes('توقف')).length,0);
+  assert.equal(t.spoken.length,4); // waiting, preview, start, one periodic distance update
+  assert.doesNotMatch(t.spoken.join(' '),/B|النقطة/);
   for(let i=51;i<=100;i++) {t.send(i);await new Promise(resolve=>setImmediate(resolve));}
   assert.equal(t.view.phase,'check');
   t.confirm();assert.equal(t.view.phase,'ended');assert.equal(t.cleared,1);
@@ -126,4 +129,47 @@ test('an intermediate marker connects a GPS walk without becoming a destination 
   assert.deepEqual(plan.targets.map(t=>t.id),['B','C']);
   assert.match(plan.targets[0].ar,/الآداب/);
   assert.doesNotMatch(JSON.stringify(plan),/024/);
+});
+
+test('turn cues in both languages replace waypoint names, including a waypoint start',async()=>{
+  for(const ar of [true,false]) {
+    const d=directory();
+    d.points[0].name_ar='نقطة توجيه 012';d.points[0].name_en='Waypoint 012';
+    d.points[1].name_ar='نقطة توجيه 024';d.points[1].name_en='Waypoint 024';
+    d.points[2].longitude=.00045;d.points[2].latitude=.00045;
+    const t=await trial(d,'C',ar);
+    t.send(0);assert.ok(Math.abs(t.view.meters-100)<1);t.confirm();
+    for(let x=1;x<=50;x++){t.send(x);await new Promise(resolve=>setImmediate(resolve));}
+    assert.equal(t.view.index,1);
+    assert.equal(t.view.phase,'walking');
+    assert.equal(t.spoken.filter(x=>ar?x.includes('يسارًا'):x.includes('left')).length,2);
+    for(let y=1;y<=50;y++){t.send(50,4,y);await new Promise(resolve=>setImmediate(resolve));}
+    assert.equal(t.view.phase,'check');
+    const count=t.spoken.length;
+    t.send(50,4,50);t.send(50,4,50);
+    assert.equal(t.spoken.length,count);
+    t.confirm();
+    assert.equal(t.view.phase,'ended');
+    assert.doesNotMatch(t.spoken.join(' '),/Waypoint|نقطة|الممر|تفرّع|Arts|Confucius|012|024/);
+    assert.match(t.spoken.at(-1),/C/);
+  }
+});
+
+test('weak approach cannot silently cross a decision or confirm arrival',async()=>{
+  const t=await trial();t.send(0);t.confirm();
+  for(let x=1;x<=50;x++){t.send(x,7);await new Promise(resolve=>setImmediate(resolve));}
+  assert.equal(t.view.index,0);assert.equal(t.view.phase,'check');
+  assert.match(t.view.message,/المرافق/);
+  t.confirm();assert.equal(t.view.index,1);
+  t.confirm();assert.equal(t.view.phase,'walking');
+});
+
+test('a conflicting recorded turn pauses before issuing a direction',async()=>{
+  const d=directory();d.steps[1].direction='right';
+  d.points[2].longitude=.00045;d.points[2].latitude=.00045;
+  const t=await trial(d);t.send(0);t.confirm();
+  for(let x=1;x<=34;x++){t.send(x);await new Promise(resolve=>setImmediate(resolve));}
+  assert.equal(t.view.phase,'paused');assert.equal(t.cleared,1);
+  assert.match(t.view.message,/غير مؤكد/);
+  assert.doesNotMatch(t.spoken.join(' '),/يمينًا|يسارًا/);
 });

@@ -18,7 +18,6 @@ export function waypointChanges(points: NavigationPoint[], routes: Route[], step
   // Work from instructions back to point names. Each write compares the
   // previewed values so an interrupted run can safely be previewed again.
   for (const s of steps) {
-    if (!waypointFor(s.from_point_id) && !waypointFor(s.to_point_id)) continue;
     const { instruction_ar, instruction_en } = publicStep(s);
     if (instruction_ar === s.instruction_ar && instruction_en === s.instruction_en) continue;
     changes.push({table:'route_steps', before:s.instruction_ar, after:instruction_ar,

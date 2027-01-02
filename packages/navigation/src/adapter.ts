@@ -1,6 +1,7 @@
 import type { NavigationPoint, Route, RouteStep } from '@baser/types';
 import { NetworkPath, traversalCoordinates, traversalInstruction } from './router';
 import { CampusNetwork, NodeFeature, Position } from './network';
+import { publicStep } from './waypoints';
 import { edgeCost } from './router';
 
 export interface NetworkPlan {
@@ -36,7 +37,7 @@ export function toNavigationPlan(network: CampusNetwork, path: NetworkPath): Net
     wheelchair_accessible: wheelchair, visually_impaired_friendly: path.profile === 'blind_friendly' || path.profile === 'safe_accessible',
     status: 'active', created_at: '', updated_at: '',
   };
-  const steps: RouteStep[] = path.legs.map((leg, i) => ({
+  const steps: RouteStep[] = path.legs.map((leg, i) => publicStep({
     id: `${id}:${i}`, route_id: id, step_order: i + 1,
     from_point_id: pointId(leg.from), to_point_id: pointId(leg.to),
     instruction_ar: traversalInstruction(leg, 'ar'), instruction_en: traversalInstruction(leg, 'en'),

@@ -2,7 +2,8 @@ import type { NavigationPoint, Route, RouteStep, RouteType } from '@baser/types'
 import { publicNames, isWaypoint } from './waypoints';
 import { distance, type Position } from './network';
 import { canStartNavigation } from './route-policy';
-import { segmentDistance, type WalkFix } from './walking';
+import { relativeTurn } from './campus-walk';
+import { segmentDistance, watchLeg, type WalkFix } from './walking';
 
 type WalkPoint = Pick<NavigationPoint,'id'|'name_ar'|'name_en'|'is_active'|'is_hazard'|'is_accessible'|'floor_id'|'latitude'|'longitude'>;
 export type WalkDirectory = {
@@ -12,9 +13,13 @@ export type WalkDirectory = {
   limits?: {blocked:string[]; caution:string[]; revision:string};
 };
 export type WalkMarker = { id: string; ar: string; en: string; xy: Position };
+export type WalkTurn = ReturnType<typeof relativeTurn> | 'slight_left' | 'slight_right' | 'conflict';
 export type GpsPlan = {
   start: WalkMarker | null;
   targets: WalkMarker[];
+  // One decision per intermediate target. Never use the destination as a turn.
+  turns: WalkTurn[];
+  lengths: number[];
   signature: string;
 };
 export const fixLifetime = 10000;
@@ -92,10 +97,23 @@ export function walkDirectory(data: WalkDirectory, preference: RouteType) {
     if (!end || blocked.has(endId) || intermediate.has(endId)) return null;
     const edges = startId && startId !== endId ? connect(startId,endId) : null;
     const start = edges && startId ? markers.get(startId)! : null;
-    const targets = edges ? edges.flatMap(e=>e.steps.map(s=>markers.get(s.to_point_id)!)) : [end];
+    const steps = edges?.flatMap(edge => edge.steps) ?? [];
+    const targets = start ? steps.map(s => markers.get(s.to_point_id)!) : [end];
+    const turns = targets.slice(0,-1).map((target,i): WalkTurn => {
+      const from = i ? targets[i-1] : start!;
+      const angle = relativeTurn(from.xy, target.xy, targets[i+1].xy);
+      // The legacy straight flag describes a segment, not the angle between
+      // consecutive routes. An explicit contrary turn needs field review.
+      const next = steps[i+1].direction;
+      if (next === 'straight') return angle;
+      const recorded = next === 'u_turn' ? 'back' : next.endsWith('left') ? 'left' : 'right';
+      if (recorded !== angle) return 'conflict';
+      return next === 'slight_left' || next === 'slight_right' ? next : angle;
+    });
+    const lengths = steps.map(s => s.distance_meters);
     const signature = JSON.stringify([start,targets,edges?.map(e=>[e.route.id,e.route.distance_meters,
       e.steps.map(s=>[s.id,s.distance_meters,s.direction])])]);
-    return {start,targets,signature};
+    return {start,targets,turns,lengths,signature};
   }
   function locate(xy: Position, accuracy: number, endId: string) {
     const [first,second] = Array.from(markers.values()).map(m=>({id:m.id,d:distance(xy,m.xy)})).sort((a,b)=>a.d-b.d);
@@ -112,9 +130,11 @@ export function compassIndex(from: Position, to: Position) {
   return (Math.round(Math.atan2(east,to[1]-from[1])*4/Math.PI)+8)%8;
 }
 
-// Nearness is a prompt to check a sign, never automatic arrival. The chord
+// Only use strong approach evidence to pass an intermediate marker.
+// Arrival still requires confirmation. The chord
 // between markers is an uncertainty bound, not a surveyed pedestrian path.
 export function trackMarker(from: WalkMarker | null, target: WalkMarker) {
+  const approach = from && watchLeg([from.xy, target.xy]);
   let last: WalkFix | undefined;
   let near = 0, evidence = -Infinity, best = Infinity;
   return (fix: WalkFix, now: number) => {
@@ -126,6 +146,7 @@ export function trackMarker(from: WalkMarker | null, target: WalkMarker) {
     const meters = distance(xy,target.xy);
     if (last && before && distance(xy,before) > accuracy + last.coords.accuracy! + 3*(fix.timestamp-last.timestamp)/1000) return 'jump';
     last = fix;
+    const passed = approach?.(fix,now)==='checkpoint';
     best = Math.min(meters,best);
     if (from && (segmentDistance(xy,[from.xy,target.xy]) > 15 + accuracy || meters-best > 18+accuracy)) return 'deviation';
     if (meters>9 || accuracy>8) near=0;
@@ -133,6 +154,7 @@ export function trackMarker(from: WalkMarker | null, target: WalkMarker) {
       near++;
       evidence=fix.timestamp;
     }
-    return {meters, accuracy, bearing:compassIndex(xy,target.xy), check:near>=3, receding:meters-best>12+accuracy};
+    return {meters, accuracy, bearing:compassIndex(from?.xy ?? xy,target.xy), check:near>=3,
+      passed, needsCheck:near>=12 || (near>=7 && accuracy>5), receding:meters-best>12+accuracy};
   };
 }

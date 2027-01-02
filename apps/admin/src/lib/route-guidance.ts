@@ -1,4 +1,4 @@
-import { distance, metersAr } from '@baser/navigation';
+import { distance, movementInstruction } from '@baser/navigation';
 import type { DirectionType, HapticPatternType, NavigationPoint } from '@baser/types';
 
 type Point = Pick<NavigationPoint, 'latitude' | 'longitude'>;
@@ -27,11 +27,10 @@ export const hapticLabels: Record<HapticPatternType, string> = {
   continue: 'استمرار', turn_left: 'انعطاف إلى اليسار', turn_right: 'انعطاف إلى اليمين', warning: 'تحذير', arrived: 'وصول', emergency: 'طوارئ',
 };
 
-export function firstStep(direction: DirectionType, end: Pick<NavigationPoint, 'name_ar' | 'name_en'>, meters: number, stairs: boolean) {
-  const [arabic, english, haptic_pattern] = directions[direction];
+export function firstStep(direction: DirectionType, meters: number, stairs: boolean) {
+  const [, , haptic_pattern] = directions[direction];
   return {
     direction, haptic_pattern, warning_level: stairs || direction.startsWith('stairs_') ? 'caution' as const : 'none' as const,
-    instruction_ar: `${arabic} باتجاه ${end.name_ar}. مسافة الخطوة ${metersAr(meters)}.`,
-    instruction_en: `${english} toward ${end.name_en}. Step distance: ${meters} ${meters === 1 ? 'meter' : 'meters'}.`,
+    ...movementInstruction(direction, meters),
   };
 }

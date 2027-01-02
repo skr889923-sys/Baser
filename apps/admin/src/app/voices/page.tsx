@@ -1,6 +1,6 @@
 'use client';
 
-import { publicPoint, publicRoute, publicStep, guidanceAr, routeSummaryAr, searchText, recordingStatus, scriptRevision } from '@baser/navigation';
+import { isWaypoint, publicPoint, publicRoute, publicStep, guidanceAr, routeSummaryAr, searchText, recordingStatus, scriptRevision } from '@baser/navigation';
 import { HelpTip } from '@/components/AdminHelp';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { AlertCircle, CheckCircle2, Mic, PlayCircle, RefreshCw, Search, Square, UserPlus } from 'lucide-react';
@@ -307,6 +307,7 @@ export default function VoicesPage() {
   }, []);
 
   const dynamicGroups = useMemo<PhraseGroup[]>(() => {
+    const destinations = new Map(points.filter(p => !isWaypoint(p)).map(p => [p.id, p.name_ar]));
     const routeById = Object.fromEntries(routes.map(route => [route.id, route]));
 
     return [
@@ -376,7 +377,7 @@ export default function VoicesPage() {
           {
             key: `route.${route.id}.summary`,
             title: `ملخص المسار: ${name}`,
-            text: routeSummaryAr(name, route.distance_meters, route.estimated_minutes),
+            text: routeSummaryAr(destinations.get(route.end_point_id) || 'الوجهة', route.distance_meters, route.estimated_minutes),
             source: 'المسارات',
             priority: 'standard' as const,
           },

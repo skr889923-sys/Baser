@@ -182,7 +182,7 @@ export default function DetailsScreen() {
         title={language === 'ar' ? 'استمع إلى ملخص المسار' : 'Listen to route summary'}
         accessibilityLabel={language === 'ar' ? 'استمع إلى ملخص المسار' : 'Listen to route summary'}
         onPress={() => VoiceService.announceRouteSummary(
-          (language === 'ar' ? route.name_ar : route.name_en) || (language === 'ar' ? point.name_ar : point.name_en),
+          language === 'ar' ? point.name_ar : point.name_en,
           route.distance_meters, route.estimated_minutes, language === 'ar', route.id,
         )} />
 

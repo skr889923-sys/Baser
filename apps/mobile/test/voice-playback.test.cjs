@@ -191,8 +191,8 @@ test('replay and a matching old recording cannot speak internal waypoint numbers
   assert.equal(events.length,3);
   assert.deepEqual(events[0],events[1]);
   assert.equal(events[0][0],'tts');
-  assert.match(events[0][1],/انتبه.*كونفوشيوس.*25/);
-  assert.doesNotMatch(events[0][1],/012/);
+  assert.match(events[0][1],/انتبه.*25/);
+  assert.doesNotMatch(events[0][1],/012|كونفوشيوس/);
   assert.match(events[2][1],/Arts.*35 meters.*Room 012/);
   assert.doesNotMatch(events[2][1],/024/);
 });

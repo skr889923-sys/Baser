@@ -2,7 +2,7 @@ import { bearingDegrees, inCampus, referencePlanner, walkProgress, type MapWalk,
 import { distance, type Position } from './network';
 
 export type MapReading={
-  message:string; meters:number; speak:boolean; reroutes:number; turns:string[];
+  message:string; meters:number; speak:boolean; routine:boolean; reroutes:number; turns:string[];
   stage:'entry'|'route'|'verify'|'exit'|'arrival';
 };
 
@@ -44,9 +44,10 @@ export function campusGuide(map:ReferenceMap,goal:Position,ar:boolean,blocked:Po
     }
     function say(stage:MapReading['stage'],message:string,meters:number,key:string):MapReading{
       const interval=stage==='route'?18:12;
+      const routine=!prefix && lastKey===key && stage==='route' && !key.startsWith('turn');
       const speak=!!prefix || lastKey!==key || (!key.startsWith('turn') && now-lastAt>=12500 && Math.abs(meters-lastMeters)>=interval);
       if(speak){lastKey=key;lastAt=now;lastMeters=meters;}
-      return {stage,message:prefix+message,meters,speak,reroutes,turns};
+      return {stage,message:prefix+message,meters,speak,routine,reroutes,turns};
     }
     if(recalculate ? !rebuild() : !path && !reset(xy,now)) return null;
     if(!path) return null;

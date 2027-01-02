@@ -1,4 +1,4 @@
-import type { NavigationPoint, Route, RouteStep } from '@baser/types';
+import type { DirectionType, NavigationPoint, Route, RouteStep } from '@baser/types';
 import { waypointCatalog } from './waypoint-catalog';
 import { metersAr } from './guidance-text';
 
@@ -62,23 +62,64 @@ export function publicRoute(route: Route): Route {
   return publicNames(route);
 }
 
+const movement: Record<DirectionType, [string,string]> = {
+  straight: ['واصل السير', 'Continue straight'],
+  left: ['انعطف يسارًا', 'Turn left'],
+  right: ['انعطف يمينًا', 'Turn right'],
+  slight_left: ['مِل قليلًا إلى اليسار', 'Bear left'],
+  slight_right: ['مِل قليلًا إلى اليمين', 'Bear right'],
+  u_turn: ['استدر إلى الخلف', 'Make a U-turn'],
+  stairs_up: ['اصعد الدرج', 'Go up the stairs'],
+  stairs_down: ['انزل الدرج', 'Go down the stairs'],
+  elevator_up: ['استخدم المصعد للصعود', 'Take the elevator up'],
+  elevator_down: ['استخدم المصعد للنزول', 'Take the elevator down'],
+};
+
+export function movementInstruction(direction: DirectionType, meters: number) {
+  const [ar, en] = movement[direction];
+  const straight = direction === 'straight';
+  return {
+    instruction_ar: ar + (straight ? ' لمسافة ' : '. المسافة ') + metersAr(meters) + '.',
+    instruction_en: en + (straight ? ' for ' : '. Distance: ') + meters + (meters === 1 ? ' meter.' : ' meters.'),
+  };
+}
+
+// Convert only the generated formats. Surveyed text may contain a crossing,
+// a floor number or a hazard that cannot be reconstructed from direction.
 export function publicStep(step: RouteStep): RouteStep {
-  const { instruction_ar: ar, instruction_en: en, distance_meters: meters } = step;
-  let instruction_ar = guidanceText(ar, 'ar');
-  let instruction_en = guidanceText(en, 'en');
-  // Only shorten the old generated template. Preserve authored warnings,
-  // actual turn verbs, non-walking instructions and their exact distances.
-  if (step.direction === 'straight' && Number.isFinite(meters) && meters > 0) {
-    const targetAr = /^توجه من [^.!؟،]+? إلى (.+) لمسافة [0-9.]+ متر\.$/.exec(ar);
-    const targetEn = /^Proceed from [^.!?]+? to (.+) for [0-9.]+ meters\.$/.exec(en);
-    if (ar !== instruction_ar && targetAr && ar.endsWith(' لمسافة ' + meters + ' متر.')) {
-      const target = guidanceText(targetAr[1], 'ar').replace(/^الممر المؤدي إلى /, '');
-      instruction_ar = 'واصل السير لمسافة ' + metersAr(meters) + ' باتجاه ' + target + '.';
-    }
-    if (en !== instruction_en && targetEn && en.endsWith(' for ' + meters + ' meters.')) {
-      const target = guidanceText(targetEn[1], 'en').replace(/^Path to /, '');
-      instruction_en = 'Continue for ' + meters + (meters === 1 ? ' meter' : ' meters') + ' toward ' + target + '.';
-    }
+  const { instruction_ar: ar, instruction_en: en, distance_meters: m, direction } = step;
+  if (!movement[direction] || !Number.isFinite(m) || m <= 0) return step;
+  const [verbAr, verbEn] = movement[direction];
+  const simple = movementInstruction(direction, m);
+  const target = (text: string, start: string, end: string) =>
+    text.startsWith(start) && text.endsWith(end) &&
+    !/[.!?؟،؛;\n]/.test(text.slice(start.length,-end.length).replace(/د\. |Dr\. /g,''));
+  const straight = direction === 'straight';
+  const generatedAr = (straight && (
+    target(ar, 'توجه من ', ' لمسافة '+m+' متر.') && ar.includes(' إلى ') ||
+    target(ar, 'واصل السير لمسافة '+metersAr(m)+' باتجاه ', '.'))) ||
+    (straight ? ['تقدّم للأمام','تقدّم إلى الأمام'] : [verbAr]).some(verb =>
+      target(ar, verb+' باتجاه ', '. مسافة الخطوة '+m+' متر.') ||
+      target(ar, verb+' باتجاه ', '. مسافة الخطوة '+metersAr(m)+'.'));
+  const generatedEn = (straight && (
+    target(en, 'Proceed from ', ' for '+m+' meters.') && en.includes(' to ') ||
+    target(en, 'Continue for '+m+(m === 1 ? ' meter' : ' meters')+' toward ', '.'))) ||
+    target(en, verbEn+' toward ', '. Step distance '+m+' metres.') ||
+    target(en, verbEn+' toward ', '. Step distance: '+m+(m === 1 ? ' meter.' : ' meters.'));
+  return { ...step,
+    instruction_ar: generatedAr ? simple.instruction_ar : quietText(ar, 'ar'),
+    instruction_en: generatedEn ? simple.instruction_en : quietText(en, 'en'),
+  };
+}
+
+// Retain the complete warning in custom instructions while suppressing internal labels.
+const labels = waypointCatalog.flatMap(row => [row[3],row[4]]).sort((a,b)=>b.length-a.length);
+export function quietText(text:string, language:Language) {
+  if (!text) return text;
+  const placeholder = language==='ar' ? 'هذا الموضع' : 'this location';
+  let result = guidanceText(text.replace(reference, placeholder), language);
+  for (const label of labels) {
+    if (result.includes(label)) result = result.split(label).join(placeholder);
   }
-  return { ...step, instruction_ar, instruction_en };
+  return result;
 }

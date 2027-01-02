@@ -108,13 +108,14 @@ class NavigationService {
     await VoiceService.speak(text, isAr ? 'ar' : 'en', 'navigation.deviation_warning');
   }
 
-  public async announceArrival(isAr: boolean = true): Promise<void> {
-    const text = isAr 
-      ? guidanceAr.arrival
+  public async announceArrival(isAr: boolean = true, destination?: NavigationPoint): Promise<void> {
+    const text = destination
+      ? (isAr ? 'وصلت إلى ' + destination.name_ar + '.' : 'You have arrived at ' + destination.name_en + '.')
+      : isAr ? guidanceAr.arrival
       : 'You have successfully arrived at your destination. Thank you for using Baser.';
     
     void HapticsService.trigger('arrived');
-    await VoiceService.speak(text, isAr ? 'ar' : 'en', 'navigation.arrival');
+    await VoiceService.speak(text, isAr ? 'ar' : 'en', destination ? undefined : 'navigation.arrival');
   }
 }
 

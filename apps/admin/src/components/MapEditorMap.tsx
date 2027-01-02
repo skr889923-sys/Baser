@@ -222,7 +222,7 @@ export default function MapEditorMap() {
         wheelchair_accessible: wheelchair,
         visually_impaired_friendly: blindFriendly,
         status: 'active'
-      }, firstStep(direction, routeEnd, distance, stairs));
+      }, firstStep(direction, distance, stairs));
       setNotice('تم حفظ المسار. يمكنك تعديل خطواته التفصيلية من قسم المسارات.');
       cancelRoute();
       fetchData();

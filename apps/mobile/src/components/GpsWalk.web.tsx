@@ -69,7 +69,7 @@ export default function GpsWalk({point}:{point:NavigationPoint}) {
       setView(next);
       // A routine distance update must not cut off a spoken request. Safety
       // notices, confirmations and route changes still take priority.
-      if(speak && !(micActive.current && next.phase==='walking' && next.map?.stage==='route')) announce(next.message);
+      if(speak && !(micActive.current && next.routine)) announce(next.message);
     });
     session.current.begin();
   }
@@ -86,16 +86,15 @@ export default function GpsWalk({point}:{point:NavigationPoint}) {
     if(intent==='reroute' && phase==='walking') return session.current?.recalculate();
     if(intent==='remaining' && meters!==undefined){
       const what=map?.stage==='route'?t('المتبقي على الخريطة','On the map'):map?.stage==='entry' && phase==='walking'?t('إلى بداية الخريطة','To the map start'):
-        plan?.start?t('إلى النقطة التالية','To the next point'):t('المسافة المباشرة','Direct distance');
+        plan?.start?t('المتبقي إلى الوجهة','Remaining to destination'):t('المسافة المباشرة','Direct distance');
       return announce(what+' '+Math.round(meters)+t(' متر تقريبًا.',' metres.'));
     }
     repeat();
   }
   const ok=phase==='ready' || phase==='check';
   const last=index===((plan?.targets.length??0)-1);
-  const target=plan?.targets[index??0];
   const confirm=phase==='check' ? last ? t('تأكيد الوصول مع المرافق','Confirm arrival with companion')
-    : t('تأكيد النقطة والمتابعة','Confirm point and continue')
+    : t('تأكيد الموقع مع المرافق والمتابعة','Verify location with companion and continue')
     : map ? t('معي مرافق وتحقّقنا من الممر، ابدأ','Companion and walkway checked, start')
     : plan?.start ? t('تأكيد البداية وبدء الإرشاد مع المرافق','Confirm start and begin with companion')
     : t('متابعة المسافة فقط','Track distance only');
@@ -125,7 +124,7 @@ export default function GpsWalk({point}:{point:NavigationPoint}) {
       {!view && <p>{safety}</p>}
       {view && <section>
         {map && <strong>{phase==='ready'?t('معاينة خريطة الحرم','Campus map preview'):phase==='check'?t('تحقّق من الوصول','Check arrival'):map.stage==='entry'?t('إلى بداية الخريطة','To the map start'):map.stage==='route'?t('المتبقي على الخريطة','Mapped distance left'):map.stage==='verify'?t('تحقق من المسار','Checking route'):t('المسافة المباشرة','Direct distance')}</strong>}
-        {!map && target && <strong>{plan?.start ? (ar?target.ar:target.en) : t('المسافة فقط','Distance only')}</strong>}
+        {!map && plan && <strong>{plan.start ? t('المتبقي إلى الوجهة','Remaining to destination') : t('المسافة فقط','Distance only')}</strong>}
         {meters!==undefined && <b>{Math.round(meters)} {t('متر تقريبًا','m approx.')}</b>}
         <p role="status" aria-live="off" style={{color:phase==='paused'||phase==='check'?theme.warning:theme.text}}>{view.message}</p>
         {!!map?.reroutes && <small>{t('مرات إعادة الحساب','Recalculations')} · {map.reroutes}</small>}
@@ -151,10 +150,6 @@ export default function GpsWalk({point}:{point:NavigationPoint}) {
         <ol>{map.turns.map((cue,i)=><li key={i}>{cue}</li>)}</ol>
       </details>}
       {view && <p>{safety}</p>}
-      {plan?.start && <details>
-        <summary>{t('نقاط المسار المسجّلة','Recorded route points')}</summary>
-        <ul>{[plan.start,...plan.targets].map((m,i)=><li key={i} aria-current={i===(index??-1)+1?'step':undefined}>{ar?m.ar:m.en}</li>)}</ul>
-      </details>}
       <small>{t('يستخدم بصير الموقع على جهازك أثناء فتح الصفحة فقط. المسافة المرسومة لا تشمل الوصلات إلى المدخل. تأكد من سماع الصوت قبل الحركة. الطوارئ والبلاغات متوقفة.',
         'Baser uses your location on this device only while the page is open. Mapped distances exclude unmapped approaches. Verify audio before moving. Emergency calls and reports are disabled.')}</small>
       <small style={{marginTop:10}}><a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">© OpenStreetMap contributors</a> · <a href={mapUrl} download>ODbL 1.0</a></small>

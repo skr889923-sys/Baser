@@ -18,10 +18,9 @@ test('route estimates accept zero coordinates and distinguish missing or coincid
   assert.equal(estimateRouteMeters(start, start), null);
 });
 test('spoken directions and haptics match the direction recorded by a map editor', () => {
-  const exit = { name_ar: 'البوابة', name_en: 'Gate' };
-  const turn = firstStep('left', exit, 20, false);
+  const turn = firstStep('left', 20, false);
   assert.equal(turn.haptic_pattern, 'turn_left');
   assert.match(turn.instruction_ar, /يسار/);
-  assert.match(turn.instruction_en, /Turn left toward Gate/);
-  assert.equal(firstStep('stairs_down', exit, 3, false).warning_level, 'caution');
+  assert.match(turn.instruction_en, /Turn left.*20 meters/);
+  assert.equal(firstStep('stairs_down', 3, false).warning_level, 'caution');
 });

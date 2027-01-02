@@ -167,7 +167,7 @@ export default function RoutesPage() {
         status: 'active' as RouteStatus,
       };
 
-      const stepPayload = firstStep(form.direction, end, distance, hasStairs);
+      const stepPayload = firstStep(form.direction, distance, hasStairs);
       if (form.instruction_ar.trim()) stepPayload.instruction_ar = form.instruction_ar.trim();
       if (form.instruction_en.trim()) stepPayload.instruction_en = form.instruction_en.trim();
 
