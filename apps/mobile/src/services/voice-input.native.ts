@@ -1,5 +1,5 @@
 import { AppState } from 'react-native';
-import type { VoiceInput } from './voice-input';
+import { recognitionError, recognitionLocale, finalInput, type VoiceInput } from './recognition';
 
 type Speech = typeof import('expo-speech-recognition');
 let speech: Speech | undefined;
@@ -33,9 +33,10 @@ function drain(native: Speech, abort: boolean) {
     }
   });
 }
-export function listenOnce(language: 'ar' | 'en', signal: AbortSignal, deliver: (result: VoiceInput) => void, onStart?: () => void) {
+export function listenOnce(language: 'ar' | 'en', signal: AbortSignal, deliver: (result: VoiceInput) => void, onStart?: () => void, search = false) {
   if (signal.aborted) return;
-  if (!speech || owner || !supportsVoiceInput()) return deliver({ error: 'unavailable' });
+  if (owner) return deliver({error:'busy'});
+  if (!speech || !supportsVoiceInput()) return deliver({ error: 'unavailable' });
   const native = speech;
   const { ExpoSpeechRecognitionModule: engine, ExpoSpeechRecognitionModuleEmitter: events } = native;
   owner = signal;
@@ -64,23 +65,28 @@ export function listenOnce(language: 'ar' | 'en', signal: AbortSignal, deliver: 
     const state = await engine.getStateAsync();
     if (finished) return;
     if (state !== 'inactive' || AppState.currentState !== 'active') return finish({ error: 'unavailable' });
-    subscriptions.push(events.addListener('start', () => { armed = true; onStart?.(); }));
+    subscriptions.push(events.addListener('start', () => {
+      if (finished || armed) return;
+      armed = true;
+      clearTimeout(timeout);
+      timeout = setTimeout(() => finish({error:'empty'}), 12000);
+      onStart?.();
+    }));
     subscriptions.push(events.addListener('result', (event: {isFinal: boolean; results: { transcript: string }[]}) => {
       if (!armed || !event.isFinal || finished) return;
-      const text = event.results[0]?.transcript.trim();
-      finish(text ? { text } : { error: 'empty' });
+      finish(finalInput(event.results[0]?.transcript?.trim() ?? '', search ? event.results : undefined));
     }));
     subscriptions.push(events.addListener('error', ({error}: {error: string}) => {
-      finish({error: error === 'not-allowed' ? 'denied' : error === 'no-speech' ? 'empty' : 'unavailable'});
+      finish(recognitionError(error));
     }));
     subscriptions.push(events.addListener('end', () => finish({ error: 'empty' }, true)));
     clearTimeout(timeout);
-    timeout = setTimeout(() => finish({error: 'empty'}), 12000);
+    timeout = setTimeout(() => finish({error:'unavailable'}), 20000);
     started = true;
     engine.start({
-      lang: language === 'ar' ? 'ar-SA' : 'en-US', continuous: false, interimResults: false,
-      maxAlternatives: 1, requiresOnDeviceRecognition: false,
+      lang: recognitionLocale(language), continuous: false, interimResults: false,
+      maxAlternatives: search ? 3 : 1, requiresOnDeviceRecognition: false,
     });
   }
-  void begin().catch(() => finish({error: 'unavailable'}));
+  void begin().catch(error => finish(recognitionError(error?.name)));
 }

@@ -7,16 +7,16 @@ export function budget(multiple: boolean): TurnBudget {
 
 // Only the home search may transfer the remaining turns. Never persist this
 // permission in navigation parameters, a deep link or device storage.
-let pending: { query: string; language: string; turns: TurnBudget; revision: number; until: number } | undefined;
+let pending: { query: string; language: string; turns: TurnBudget; revision: number; until: number; alternatives?: string[] } | undefined;
 export function clearTransfer() { pending = undefined; }
-export function transfer(query: string, language: string, turns: TurnBudget, revision: number) {
-  pending = turns.remaining ? { query, language, turns, revision, until: Date.now() + 8000 } : undefined;
+export function transfer(query: string, language: string, turns: TurnBudget, revision: number, alternatives?: string[]) {
+  pending = turns.remaining || alternatives?.length ? { query, language, turns, revision, alternatives, until: Date.now() + 8000 } : undefined;
 }
 export function takeTransfer(query: string, language: string, revision: number) {
   const request = pending;
   pending = undefined;
   if (request && request.query === query && request.language === language && request.revision === revision &&
-      Date.now() < Math.min(request.until, request.turns.expires)) return request.turns;
+      Date.now() < Math.min(request.until, request.turns.expires)) return {...request.turns, alternatives:request.alternatives};
 }
 
 type Session = {
@@ -40,8 +40,12 @@ export async function runTurns(turns: TurnBudget, session: Session, initialReply
     }
     if (!turns.remaining) return;
     turns.remaining--;
-    const input = await session.hear();
-    if (!input || !session.active() || Date.now() >= turns.expires) return;
+    // Opening the microphone changes the revision synchronously. A newer
+    // prompt (e.g. a turn warning) must win even after recognition resolves.
+    const hearing = session.hear();
+    const listeningRevision = session.revision();
+    const input = await hearing;
+    if (!input || listeningRevision !== session.revision() || !session.active() || Date.now() >= turns.expires) return;
     reply = session.respond(input, turns);
     if (!reply || 'error' in input) return;
   }

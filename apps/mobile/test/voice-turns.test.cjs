@@ -78,3 +78,23 @@ test('only a live home search can transfer its remaining turns once', async () =
   transfer(cmd.query,'ar',{...turns,expires:0},1);
   assert.equal(takeTransfer(cmd.query,'ar',1),undefined);
 });
+
+test('a single press can transfer search suggestions but not reopen the microphone',async()=>{
+  const turns=budget(false);
+  turns.remaining=0;
+  transfer('كلية المهندسة','ar',turns,7,['كلية الهندسة']);
+  const next=takeTransfer('كلية المهندسة','ar',7);
+  assert.equal(next.remaining,0);
+  assert.equal(next.alternatives[0],'كلية الهندسة');
+  await runTurns(next,{active:()=>true, revision:()=>7, hear:()=>assert.fail(), respond:()=>assert.fail()},Promise.resolve());
+  assert.equal(takeTransfer('كلية المهندسة','ar',7),undefined);
+});
+
+test('a safety alert between a final recognition and dispatch supersedes the command',async()=>{
+  let revision=0;
+  await runTurns(budget(false),{
+    active:()=>true, revision:()=>revision,
+    hear:()=>{revision++; return Promise.resolve().then(()=>{revision++;return {text:'كرر'};});},
+    respond:()=>assert.fail('command would interrupt the alert'),
+  });
+});

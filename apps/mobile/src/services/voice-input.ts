@@ -1,8 +1,12 @@
+import { recognitionError, recognitionLocale, finalInput, type Hypothesis, type VoiceInput } from './recognition';
+export type { VoiceInput } from './recognition';
+
 type Recognition = {
   lang: string;
   continuous: boolean;
+  maxAlternatives: number;
   interimResults: boolean;
-  onresult: ((event: { results: ArrayLike<{ isFinal: boolean; 0?: { transcript: string } }> }) => void) | null;
+  onresult: ((event: { results: ArrayLike<{ isFinal: boolean } & ArrayLike<Hypothesis>> }) => void) | null;
   onstart: (() => void) | null;
   onend: (() => void) | null;
   onerror: ((event: { error: string }) => void) | null;
@@ -19,9 +23,7 @@ export function supportsVoiceInput() {
   return typeof recognizer() === 'function';
 }
 
-export type VoiceInput = { text: string } | { error: 'denied' | 'empty' | 'unavailable' | 'network' | 'microphone' | 'language' };
-
-export function listenOnce(language: 'ar' | 'en', signal: AbortSignal, deliver: (result: VoiceInput) => void, onStart?: () => void) {
+export function listenOnce(language: 'ar' | 'en', signal: AbortSignal, deliver: (result: VoiceInput) => void, onStart?: () => void, search = false) {
   if (signal.aborted) return;
   const Engine = recognizer();
   if (!Engine) return deliver({ error: 'unavailable' });
@@ -44,24 +46,18 @@ export function listenOnce(language: 'ar' | 'en', signal: AbortSignal, deliver: 
   signal.addEventListener('abort', cancel);
   try {
     engine = new Engine();
-    engine.lang = language === 'ar' ? 'ar-SA' : 'en-US';
+    engine.lang = recognitionLocale(language);
+    engine.maxAlternatives = search ? 3 : 1;
     engine.continuous = engine.interimResults = false;
     engine.onresult = ({ results }) => {
       const parts = Array.from(results);
-      if (!parts.length || parts.some(p=>!p.isFinal)) return;
-      const text = parts.map(p=>p[0]?.transcript.trim()).filter(Boolean).join(' ');
-      finish(text ? { text } : { error: 'empty' });
+      if (!parts.length || parts.some(p=>!p?.isFinal)) return;
+      // Never drop a segment: a missing word could have been a negation.
+      const words = parts.map(p=>p[0]?.transcript?.trim());
+      if (words.some(word=>!word)) return finish({error:'empty'});
+      finish(finalInput(words.join(' '), search && parts.length===1 ? parts[0] : undefined));
     };
-    engine.onerror = ({ error }) => {
-      switch (error) {
-        case 'not-allowed': case 'service-not-allowed': return finish({ error: 'denied' });
-        case 'no-speech': return finish({ error: 'empty' });
-        case 'network': return finish({ error: 'network' });
-        case 'audio-capture': return finish({ error: 'microphone' });
-        case 'language-not-supported': return finish({ error: 'language' });
-        default: return finish({ error: 'unavailable' });
-      }
-    };
+    engine.onerror = ({ error }) => finish(recognitionError(error));
     engine.onend = () => finish({ error: 'empty' });
     engine.onstart = () => {
       if (done || signal.aborted) return;
@@ -72,6 +68,6 @@ export function listenOnce(language: 'ar' | 'en', signal: AbortSignal, deliver: 
     engine.start();
   } catch (error) {
     const reason=(error as {name?:string})?.name;
-    finish({error:reason==='NotAllowedError' || reason==='SecurityError'?'denied':'unavailable'});
+    finish(recognitionError(reason ?? ''));
   }
 }

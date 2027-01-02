@@ -1,6 +1,6 @@
 import { campusWeb } from '../src/lib/field-mode';
 import { VoiceCommands } from '../src/components/VoiceCommands';
-import { directoryKey } from '../src/services/voice-commands';
+import { alternativeName, directoryKey, directoryRank } from '../src/services/voice-commands';
 import { guidanceAr, resultCount, isWaypoint } from '@baser/navigation';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { FlatList, StyleSheet, TextInput, TouchableOpacity, View } from 'react-native';
@@ -102,7 +102,7 @@ export default function DestinationScreen() {
   })),[points]);
   const filterPoints = (text: string, category: CategoryFilter) => {
     const query = directoryKey(text);
-    return indexed.filter(({point,key}) => {
+    return indexed.flatMap(({point,names,key}) => {
       const categoryMatch =
         category === 'all' ||
         (category === 'favorites' && favorites.includes(point.id)) ||
@@ -112,8 +112,9 @@ export default function DestinationScreen() {
         (category === 'ramp' && point.type === 'ramp') ||
         (category === 'services' && (point.type === 'office' || point.type === 'hall'));
 
-      return categoryMatch && (query === '' || key.includes(query));
-    }).sort((a,b)=>Number(b.names.includes(query))-Number(a.names.includes(query))).map(hit=>hit.point);
+      const rank = categoryMatch ? directoryRank(query,names,key) : 0;
+      return rank ? [{point,rank}] : [];
+    }).sort((a,b)=>b.rank-a.rank).map(hit=>hit.point);
   };
   const filteredPoints = useMemo(() => filterPoints(searchQuery, selectedCategory), [points, searchQuery, selectedCategory, favorites]);
   const countText = resultCount(filteredPoints.length, language);
@@ -130,11 +131,18 @@ export default function DestinationScreen() {
       ] : []),
     ], language);
   };
-  function search(query: string) {
+  function search(query: string, alternatives?: string[]) {
+    let results = filterPoints(query, 'all');
+    if (!results.length && alternatives?.length) {
+      const match = alternativeName(query, alternatives, indexed.map(hit=>hit.names));
+      if (match) {
+        query = match;
+        results = filterPoints(query, 'all');
+      }
+    }
     setSearchQuery(query);
     setSelectedCategory('all');
     setVoiceSearch(loading);
-    const results = filterPoints(query, 'all');
     setCursor(results.length ? 0 : null);
     list.current?.scrollToOffset({ offset: 0, animated: false });
     return announceResults(results, 0);

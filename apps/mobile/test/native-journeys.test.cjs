@@ -18,11 +18,12 @@ function native(permission=async()=>({granted:true})) {
     start:options=>starts.push(options),abort:()=>{}};
   const emitter={addListener(event,handler){listeners[event]=handler;return {remove(){delete listeners[event];}};}};
   const input=load('voice-input.native',{require(name){
+    if (name==='./recognition') return load('recognition');
     return name==='react-native'?{AppState:state}:{ExpoSpeechRecognitionModule:engine,ExpoSpeechRecognitionModuleEmitter:emitter};
   }});
-  async function start(lang='ar') {
+  async function start(lang='ar', onStart, search) {
     const ctrl=new AbortController();
-    input.listenOnce(lang,ctrl.signal,result=>results.push(result));
+    input.listenOnce(lang,ctrl.signal,result=>results.push(result),onStart,search);
     await new Promise(resolve=>setImmediate(resolve));
     return ctrl;
   }
@@ -66,7 +67,7 @@ test('native denial, screen exit during permissions, background and unavailable 
   const bg=native();
   await bg.start();bg.listeners.start();bg.state.currentState='background';bg.listeners.result(result);
   assert.equal(bg.results[0].error,'unavailable');bg.listeners.end();
-  const absent=load('voice-input.native',{require(name){if(name==='react-native')return {};throw Error('not linked');}});
+  const absent=load('voice-input.native',{require(name){if(name==='./recognition') return load('recognition');if(name==='react-native')return {};throw Error('not linked');}});
   assert.equal(absent.supportsVoiceInput(),false);
 });
 
@@ -124,4 +125,48 @@ test('consent is disabled immediately and not silently enabled if storage fails'
   assert.equal(enabled,false);
   await assert.rejects(service.saveAnalyticsConsent(true),/full/);
   assert.equal(enabled,false);
+});
+
+test('native speech reports the actual service failure instead of generic unavailability',async()=>{
+  for(const [error,expected] of [['network','network'],['service-not-allowed','denied'],['audio-capture','microphone'],['language-not-supported','language'],['no-speech','empty']]){
+    const session=native();
+    await session.start();
+    session.listeners.error({error});
+    session.listeners.end();
+    assert.equal(session.results[0].error,expected,error);
+    assert.equal(session.results.length,1);
+  }
+});
+
+test('native input distinguishes a busy recognizer and does not activate stale callbacks',async()=>{
+  const session=native();
+  const ctrl=await session.start('ar',()=>assert.fail('stale start'));
+  const late=session.listeners.start;
+  ctrl.abort();
+  session.listeners.end();
+  late();
+  await session.start();
+  session.listeners.error({error:'busy'});
+  session.listeners.end();
+  assert.equal(session.results[0].error,'busy');
+});
+
+test('native requests alternate transcripts only for searches and ignores duplicate starts',async()=>{
+  const session=native();
+  let count=0;
+  await session.start('ar',()=>count++,true);
+  assert.equal(session.starts[0].maxAlternatives,3);
+  session.listeners.start();
+  session.listeners.start();
+  assert.equal(count,1);
+  const event={isFinal:true,results:[{transcript:'كلية المهندسة'},{transcript:'كلية الهندسة'}]};
+  session.listeners.result(event);
+  session.listeners.end();
+  assert.equal(session.results[0].alternatives[0],'كلية الهندسة');
+  await session.start();
+  assert.equal(session.starts[1].maxAlternatives,1);
+  session.listeners.start();
+  session.listeners.result(event);
+  session.listeners.end();
+  assert.equal(session.results[1].alternatives,undefined);
 });

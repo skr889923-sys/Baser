@@ -15,13 +15,13 @@ import { AppText as Text } from './Typography';
 type Props =
   | { screen: 'home' }
   | { screen:'walk'; mic:(active:boolean)=>void; action:(intent:'repeat'|'reroute'|'stop'|'remaining')=>void }
-  | { screen: 'destination'; initial: string; search: (query: string) => Promise<void>; choose: (kind: 'next' | 'previous' | 'open' | 'first' | 'second' | 'openFirst' | 'openSecond') => Promise<void> | undefined }
+  | { screen: 'destination'; initial: string; search: (query: string, alternatives?: string[]) => Promise<void>; choose: (kind: 'next' | 'previous' | 'open' | 'first' | 'second' | 'openFirst' | 'openSecond') => Promise<void> | undefined }
   | { screen: 'emergency'; confirm: () => void }
   | { screen: 'navigation'; lost: () => void; report: () => void; stairs: () => string; repeat: () => Promise<void> | undefined; stop: () => void; remaining: () => string; help: () => void };
 
 const hints: Record<VoiceContext, [string, string]> = {
   walk: ['توقّف قبل الكلام. قل «كم باقي؟»، «كرر»، «أعد حساب المسار» أو «أوقف الرحلة».','Stop before speaking. Say “How far?”, “Repeat”, “Reroute” or “End trip”.'],
-  home: ['قل «أين أنا؟» أو «أريد الذهاب إلى المكتبة» أو «أحتاج إلى مساعدة».', 'Say “Where am I?”, “Go to the library” or “I need help”.'],
+  home: ['قل «أين أنا؟» أو «كلية الهندسة» أو «أحتاج إلى مساعدة».', 'Say “Where am I?”, “Go to Engineering” or “I need help”.'],
   destination: ['قل اسم الوجهة، ثم «التالية» أو «السابقة» أو «افتح النتيجة».', 'Say a destination, then “Next”, “Previous” or “Open result”.'],
   navigation: ['قل «ضعت» أو «بلّغ عن عائق» أو «فيه درج بالطريق؟» أو «أعد التعليمات» أو «كم تبقى للوصول؟» أو «أوقف الرحلة» أو «أحتاج إلى مساعدة».', 'Say “I am lost”, “Report obstacle”, “Are there stairs?”, “Repeat instructions”, “How far?”, “Stop navigation” or “I need help”.'],
   emergency: ['للإرسال، اضغط زر الميكروفون ثم قل «أكّد طلب المساعدة».', 'To send, press the microphone and say “Confirm help request”.'],
@@ -79,11 +79,11 @@ export function VoiceCommands(props: Props) {
   useEffect(() => {
     if (!initial || latest.current.screen !== 'destination') return;
     const turns = takeTransfer(initial, language, VoiceService.revision);
-    const reply = latest.current.search(initial);
-    if (turns && supportsVoiceInput() && AppState.currentState === 'active') begin(turns, reply);
+    const reply = latest.current.search(initial, turns?.alternatives);
+    if (turns?.remaining && supportsVoiceInput() && AppState.currentState === 'active') begin(turns, reply);
   }, [initial, language]);
 
-  if (!available) return Platform.OS === 'web' && !campusWeb ? null : (
+  if (!available) return (
     <Text style={[styles.notice, { color: theme.textSoft }]}>
       {ar ? 'التعرّف الصوتي غير متاح على هذا الجهاز. استخدم الأزرار.' : 'Speech recognition unavailable on this device. Use the buttons.'}
     </Text>
@@ -102,14 +102,15 @@ export function VoiceCommands(props: Props) {
 
   function respond(result: VoiceInput, turns: TurnBudget) {
     if ('error' in result) {
-      if (result.error === 'network') return announce(ar ? 'لم يتصل المتصفح بخدمة التعرّف على الكلام. تحقّق من الإنترنت أو استخدم الكتابة.' : 'Speech service unreachable. Check your connection or type instead.');
+      if (result.error === 'network') return announce(ar ? 'تعذّر الاتصال بخدمة التعرّف على الكلام. تحقّق من الإنترنت أو استخدم الأزرار.' : 'Speech service unreachable. Check your connection or use the buttons.');
+      if (result.error === 'busy') return announce(ar ? 'خدمة التعرّف مشغولة. انتظر قليلًا ثم حاول مرة أخرى.' : 'Speech service busy. Wait a moment and try again.');
       if (result.error === 'microphone') return announce(ar ? 'تعذّر تشغيل الميكروفون. أغلق أي تطبيق يستخدمه ثم حاول مجددًا.' : 'Microphone unavailable. Close other apps using it and try again.');
-      if (result.error === 'language') return announce(ar ? 'لغة التعرّف غير مدعومة في هذا المتصفح. استخدم الكتابة.' : 'Recognition language unavailable. Use typed search.');
+      if (result.error === 'language') return announce(ar ? 'لغة التعرّف غير متاحة على هذا الجهاز. استخدم الأزرار.' : 'Recognition language unavailable. Use the buttons.');
       if (result.error === 'denied') return announce(ar ? 'لم يُسمح باستخدام الميكروفون. يمكنك استخدام الأزرار.' : 'Microphone access denied. Use the buttons instead.');
       if (result.error === 'unavailable') return announce(ar ? 'تعذّر التعرّف على الصوت. استخدم الأزرار أو حاول مجددًا.' : 'Voice input unavailable. Use the buttons or try again.');
       return announce(ar ? 'لم أسمع الأمر. حاول مرة أخرى.' : 'No speech detected. Try again.');
     }
-    if (campusWeb) setHeard(result.text.slice(0,140));
+    if (props.screen==='home' || props.screen==='destination' || props.screen==='walk') setHeard(result.text.slice(0,140));
     const actions = latest.current;
     const command = parseCommand(result.text, actions.screen);
     setMessage('');
@@ -129,8 +130,8 @@ export function VoiceCommands(props: Props) {
       case 'locate': router.push('/where-am-i'); return;
       case 'repeat': return actions.screen === 'navigation' ? actions.repeat() : VoiceService.repeatLastInstruction();
       case 'search':
-        if (actions.screen === 'destination') return actions.search(command.query);
-        if (actions.screen === 'home') transfer(command.query, language, turns, VoiceService.revision);
+        if (actions.screen === 'destination') return actions.search(command.query, result.alternatives);
+        if (actions.screen === 'home') transfer(command.query, language, turns, VoiceService.revision, result.alternatives);
         useNavigationStore.setState({ pendingDestination: command.query });
         router.push('/destination');
         return;
@@ -186,7 +187,7 @@ export function VoiceCommands(props: Props) {
           if (!active()) return close();
           setListening(true);
           void HapticsService.trigger('continue');
-        });
+        }, listeningScreen.screen==='destination' || listeningScreen.screen==='home');
       }),
     }, initialReply).catch(() => {
       if (active()) setMessage(ar ? 'تعذّر إكمال الجلسة.' : 'Session interrupted.');
@@ -217,8 +218,8 @@ export function VoiceCommands(props: Props) {
             : ar ? 'حتى ٥ أوامر خلال دقيقة. انتظر الاهتزاز بعد كل رد. قل «أوقف الاستماع» للإنهاء.'
             : 'Up to 5 commands in one minute. Wait for the vibration after each reply. Say “Stop listening” to finish.'}
         </Text>}
-      {campusWeb && heard && <Text style={[styles.note,{color:theme.accent}]}>
-        {ar ? 'فهم المتصفح «'+heard+'»' : 'Heard “'+heard+'”'}
+      {heard && <Text style={[styles.note,{color:theme.accent}]}>
+        {ar ? 'سمعت «'+heard+'»' : 'Heard “'+heard+'”'}
       </Text>}
       {message ? <Text accessibilityLiveRegion="polite" style={[styles.note, { color: theme.text }]}>{message}</Text> : null}
       <Text style={[styles.note, { color: theme.textMuted }]}>{hint}</Text>

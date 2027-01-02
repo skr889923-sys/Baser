@@ -7,7 +7,7 @@ const ts = require('typescript');
 
 function service(file, globals = {}) {
   const source = fs.readFileSync(path.join(__dirname, '../src/services', file + '.ts'), 'utf8');
-  const context = { exports: {}, require: () => require('../../../.test-build/packages/navigation/src'),
+  const context = { exports: {}, require: name => name==='./recognition' ? service('recognition',globals) : require('../../../.test-build/packages/navigation/src'),
     setTimeout, clearTimeout, ...globals };
   vm.runInNewContext(ts.transpileModule(source, {
     compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 },
@@ -168,4 +168,91 @@ test('spoken letters and campus point numbers match the written directory',()=>{
   assert.equal(directoryKey('مبنى جيم كلية التربية'),directoryKey('مبنى ج بكلية التربية'));
   assert.equal(directoryKey('البوابة الرئيسية النقطة الثانية'),directoryKey('البوابة الرئيسية · نقطة ٢'));
   assert.notEqual(directoryKey('مبنى أ'),directoryKey('مبنى ب'));
+});
+
+test('common Egyptian and Gulf speech works on home and in the directory',()=>{
+  for (const input of ['أنا عايز أروح كلية الهندسة','أريد أن أذهب إلى كلية الهندسة','كلية الهندسة','أبغى اروح لكلية الهندسة','يا بصير، ودّيني لكليّة الهندسة لو سمحت']) {
+    for (const context of ['home','destination']) assert.equal(directory(input,context),'كليه الهندسه',input);
+  }
+  function directory(input,context){return destinationText(parseCommand(input,context).query || '');}
+  for(const phrase of ['أنا فين؟','أنا وين؟','فين أنا']) assert.equal(parseCommand(phrase,'home').kind,'locate');
+  assert.equal(parseCommand('وديني للهندسة','home').query,'الهندسة');
+  assert.equal(parseCommand('أنا مش عايز أروح كلية الهندسة','home').kind,'unknown');
+  assert.equal(parseCommand('لا تفتح النتيجة الثانية','destination').kind,'search');
+});
+
+test('result ordinals and follow-up commands are scoped to the current screen',()=>{
+  for (const [phrase,expected] of [['افتح النتيجة رقم اتنين','openSecond'],['افتح ثاني نتيجة','openSecond'],
+    ['النتيجة رقم واحد','first'],['افتح أول نتيجة','openFirst'],['Open the second result','openSecond'],['open the result','open']]){
+    assert.equal(parseCommand(phrase,'destination').kind,expected,phrase);
+    assert.equal(parseCommand(phrase,'emergency').kind,'unknown');
+  }
+  for (const context of ['navigation','walk']){
+    for(const [phrase,expected] of [['فاضل كام متر؟','remaining'],['كم باقي لي على الوصول؟','remaining'],['وقف الرحلة','stop'],['كرر','repeat'],['عيد التعليمات','repeat']]){
+      assert.equal(parseCommand(phrase,context).kind,expected,phrase);
+      assert.equal(parseCommand('لا '+phrase,context).kind,'unknown');
+    }
+  }
+  assert.equal(parseCommand('إعادة حساب المسار','walk').kind,'reroute');
+  assert.equal(parseCommand('إعادة حساب المسار','navigation').kind,'unknown');
+});
+
+test('directory resolves spoken variants without conflating gates and building letters',()=>{
+  const {directoryKey:key,directoryRank:rank}=service('voice-commands');
+  for(const gate of ['البوابة الرئيسية رقم اتنين','البوابة الرئيسية النقطة رقم ٢','البوابه الرئيسيه النقطه التانيه']){
+    assert.equal(key(gate),key('البوابة الرئيسية · نقطة 2'),gate);
+    assert.notEqual(key(gate),key('البوابة الرئيسية · نقطة 1'));
+  }
+  assert.equal(key('Main gate point two'),key('Main Gate · Point 2'));
+  const score=(query,name)=>rank(key(query),[key(name)],key(name));
+  for(const phrase of ['كليه هندسه','الهندسة','هندسه','كلية الهندسة']){
+    assert.ok(score(phrase,'كلية الهندسة')>score(phrase,'ورش ومعمل كلية الهندسة'),phrase);
+    assert.ok(score(phrase,'كلية الهندسة')>0);
+  }
+  assert.equal(score('مبنى جيم كلية التربية','مبنى ب بكلية التربية'),0);
+});
+
+test('a missing final segment cannot turn a partial phrase into a command',()=>{
+  const {engine,results}=mockInput();
+  engine.onresult({results:[{isFinal:true},{isFinal:true,0:{transcript:'أكّد طلب المساعدة'}}]});
+  assert.equal(results[0]?.error,'empty');
+});
+
+test('search can request alternative names but never combines different hypotheses',()=>{
+  let engine;
+  class Engine {start(){engine=this;}abort(){}}
+  const results=[];
+  const serviceApi=service('voice-input',{SpeechRecognition:Engine,navigator:{language:'ar-EG'}});
+  const start=(search)=>serviceApi.listenOnce('ar',new AbortController().signal,r=>results.push(r),undefined,search);
+  const part={isFinal:true,length:2,0:{transcript:'كلية المهندسة'},1:{transcript:'كلية الهندسة'}};
+  start(true);
+  engine.onresult({results:[part]});
+  assert.equal(engine.lang,'ar-EG');
+  assert.equal(engine.maxAlternatives,3);
+  assert.equal(results[0].text,'كلية المهندسة');
+  assert.equal(results[0].alternatives?.[0],'كلية الهندسة');
+  start(false);
+  engine.onresult({results:[part]});
+  assert.equal(engine.maxAlternatives,1);
+  assert.equal(results[1].alternatives,undefined);
+  start(true);
+  engine.onresult({results:[part,part]});
+  assert.equal(results[2].alternatives,undefined);
+});
+
+test('only a single exact directory name can rescue an unmatched search',()=>{
+  const {directoryKey:key,alternativeName}=service('voice-commands');
+  const names=['كلية الهندسة','كلية التربية','مبنى ب بكلية الآداب · نقطة 2'].map(n=>[key(n)]);
+  const choose=(alternatives,query='كلية المهندسة')=>alternativeName(query,alternatives,names);
+  assert.equal(choose(['افتح الثانية','وديني لكلية الهندسة']),'كلية الهندسة');
+  assert.equal(choose(['كلية التربية','كلية الهندسة']),undefined);
+  assert.equal(choose(['افتح الثانية','أوقف الرحلة','أكّد طلب المساعدة','الهندسة']),undefined);
+  assert.equal(choose(['كلية الهندسة'],'لا أريد كلية الهندسة'),undefined);
+  assert.equal(choose(['مبنى ب بكلية الآداب · نقطة 2'],'مبنى ب بكلية الأدب نقطة 1'),undefined);
+});
+
+test('a spoken preposition does not hide campus services from search',()=>{
+  for (const name of ['ورش ومعمل كلية الهندسة','أقسام العلوم الأساسية','وحدة ضمان الجودة','كشك كلية التربية','موقف سيارات الإطفاء','البنك الأهلي المصري','الإدارة العامة']){
+    assert.equal(parseCommand('وديني ل'+name,'home').query,name);
+  }
 });
