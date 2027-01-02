@@ -2,7 +2,7 @@ import { NavigationPoint, Route, RouteStep, RouteType } from '@baser/types';
 import SupabaseService from './SupabaseService';
 import VoiceService from './VoiceService';
 import HapticsService from './HapticsService';
-import { rankedRoutes, canStartNavigation, guidanceAr } from '@baser/navigation';
+import { publicStep, rankedRoutes, canStartNavigation, guidanceAr, isWaypoint } from '@baser/navigation';
 
 class NavigationService {
   // Helper to calculate geospatial distance in meters using the Haversine formula
@@ -24,7 +24,7 @@ class NavigationService {
   public indoorDestinations(points: NavigationPoint[], entry: string) {
     const door = points.find(p => p.id === entry && p.is_active && p.type === 'entrance');
     return door?.building_id ? points.filter(p => p.is_active && p.building_id === door.building_id &&
-      p.id !== entry && !p.is_hazard) : [];
+      p.id !== entry && !p.is_hazard && !isWaypoint(p)) : [];
   }
 
   public async checkIndoor(route: Route, steps: RouteStep[], preference: RouteType) {
@@ -51,6 +51,7 @@ class NavigationService {
     let minDistance = Infinity;
 
     for (const point of points) {
+      if (isWaypoint(point) || point.is_hazard || point.type === 'hazard' || !point.name_ar?.trim() || !point.name_en?.trim()) continue;
       if (point.latitude != null && point.longitude != null && Number.isFinite(point.latitude) && Number.isFinite(point.longitude)) {
         const dist = this.getDistance(latitude, longitude, point.latitude, point.longitude);
         if (dist < minDistance) {
@@ -76,7 +77,14 @@ class NavigationService {
 
   // Speak the step direction and text
   public async speakStep(step: RouteStep, isAr: boolean = true): Promise<void> {
+    step = publicStep(step);
     const parts = [{ key: `route_step.${step.id}.instruction`, text: isAr ? step.instruction_ar : step.instruction_en }];
+    if (step.warning_level === 'caution' || step.warning_level === 'danger') {
+      const danger = step.warning_level === 'danger';
+      parts.unshift({ key: danger ? 'navigation.danger' : 'navigation.caution',
+        text: isAr ? (danger ? 'خطر. توقّف وتحقّق من المسار.' : 'تنبيه، توخّ الحذر في هذا الجزء.')
+          : (danger ? 'Danger. Stop and check the route.' : 'Caution on this section.') });
+    }
     if (step.direction === 'elevator_up' || step.direction === 'elevator_down') {
       parts.push({ key: 'navigation.elevator_notice', text: isAr ? guidanceAr.elevator
         : 'Check that the elevator has arrived and its doors are open before entering. Confirm arrival after exiting on the required floor.' });

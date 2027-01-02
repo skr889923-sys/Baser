@@ -1,4 +1,4 @@
-import { routeSummaryAr } from '@baser/navigation';
+import { routeSummaryAr, guidanceText } from '@baser/navigation';
 import { clipFor, loadVoices, setPreferences, useVoiceCatalog, type Language, type VoicePart } from './voice-catalog';
 import { playRecording, synthesize } from './voice-output';
 
@@ -15,6 +15,11 @@ class VoiceService {
   }
 
   public async speakParts(parts: VoicePart[], language = this.language, onSpeechError?: () => void): Promise<void> {
+    // Sanitize before replay caching and clip selection, including stale QR and route text.
+    parts = parts.map(part => {
+      const text = guidanceText(part.text, language);
+      return text === part.text ? part : { text };
+    });
     this.last = { parts, language };
     if (useVoiceCatalog.getState().fallback) useVoiceCatalog.setState({ fallback: false });
     this.stop();

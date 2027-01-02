@@ -115,3 +115,15 @@ test('map preview, mid-edge navigation, manual recalculation, and explicit finis
   assert.equal(t.view.phase,'check');t.confirm();
   assert.equal(t.view.phase,'ended');assert.equal(t.cleared,1);
 });
+
+test('an intermediate marker connects a GPS walk without becoming a destination or being read by code',()=>{
+  const data=directory();
+  data.points[1].name_ar='نقطة توجيه 024';
+  data.points[1].name_en='Waypoint 024';
+  const g=graph(data);
+  assert.equal(g.plan('A','B'),null);
+  const plan=g.plan('A','C');
+  assert.deepEqual(plan.targets.map(t=>t.id),['B','C']);
+  assert.match(plan.targets[0].ar,/الآداب/);
+  assert.doesNotMatch(JSON.stringify(plan),/024/);
+});

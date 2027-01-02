@@ -45,7 +45,7 @@ test('QR lookup and destination directory agree on unavailable buildings and out
       maybeSingle:async()=>({data:get()[0],error:failure}), then(resolve){return Promise.resolve({data:get(),error:failure}).then(resolve);} };
     return query;
   } };
-  const data = service('SupabaseService', { '../lib/supabase': { supabase: db } });
+  const data = service('SupabaseService', { '@baser/navigation': policies, '../lib/supabase': { supabase: db } });
   assert.deepEqual(Array.from(await data.getNavigationPoints(), row=>row.id), ['inside','outside']);
   assert.equal(await data.getNavigationPointById('hidden'), undefined);
   assert.equal((await data.getNavigationPointById('outside')).id, 'outside');
@@ -62,4 +62,15 @@ test('only same-building active destinations are offered from the linked entranc
   assert.deepEqual(navigation.indoorDestinations(points,'entry'),[room]);
   assert.equal(navigation.indoorDestinations(points,'room').length,0);
   assert.equal(navigation.indoorDestinations(points,'missing').length,0);
+});
+
+test('location names the nearest landmark and indoor lists exclude internal routing nodes', async()=>{
+  const points = [
+    {id:'door',name_ar:'مدخل',type:'entrance',latitude:0.02},
+    {id:'turn',name_ar:'نقطة توجيه 012',type:'corridor',latitude:0},
+    {id:'hall',name_ar:'قاعة 012',type:'hall',latitude:0.01},
+  ].map(p=>({...p,name_en:'Place',longitude:0,is_active:true,building_id:'campus'}));
+  const navigation=service('NavigationService',{'@baser/navigation':policies,'./SupabaseService':{default:{getNavigationPoints:async()=>points}}});
+  assert.equal((await navigation.getNearestPoint(0,0)).id,'hall');
+  assert.deepEqual(navigation.indoorDestinations(points,'door').map(p=>p.id),['hall']);
 });

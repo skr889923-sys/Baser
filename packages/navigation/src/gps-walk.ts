@@ -1,4 +1,5 @@
 import type { NavigationPoint, Route, RouteStep, RouteType } from '@baser/types';
+import { publicNames, isWaypoint } from './waypoints';
 import { distance, type Position } from './network';
 import { canStartNavigation } from './route-policy';
 import { segmentDistance, type WalkFix } from './walking';
@@ -32,11 +33,14 @@ export function gpsPosition(fix: WalkFix, now: number): Position | null {
 export function walkDirectory(data: WalkDirectory, preference: RouteType) {
   const markers = new Map<string, WalkMarker>();
   const blocked = new Set<string>();
+  const intermediate = new Set<string>();
   for (const p of data.points) {
     const {latitude:y, longitude:x} = p;
     if (!p.is_active || p.floor_id || x == null || y == null ||
         !Number.isFinite(x) || !Number.isFinite(y) || Math.abs(x)>180 || Math.abs(y)>90) continue;
-    markers.set(p.id, {id:p.id, ar:p.name_ar, en:p.name_en, xy:[x,y]});
+    const names = publicNames(p);
+    markers.set(p.id, {id:p.id, ar:names.name_ar, en:names.name_en, xy:[x,y]});
+    if (isWaypoint(p)) intermediate.add(p.id);
     if (p.is_hazard !== false || p.is_accessible !== true) blocked.add(p.id);
   }
   const byRoute = new Map<string, RouteStep[]>();
@@ -85,7 +89,7 @@ export function walkDirectory(data: WalkDirectory, preference: RouteType) {
 
   function plan(startId: string | null, endId: string): GpsPlan | null {
     const end = markers.get(endId);
-    if (!end || blocked.has(endId)) return null;
+    if (!end || blocked.has(endId) || intermediate.has(endId)) return null;
     const edges = startId && startId !== endId ? connect(startId,endId) : null;
     const start = edges && startId ? markers.get(startId)! : null;
     const targets = edges ? edges.flatMap(e=>e.steps.map(s=>markers.get(s.to_point_id)!)) : [end];

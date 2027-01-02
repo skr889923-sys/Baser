@@ -1,3 +1,4 @@
+import { isWaypoint } from '@baser/navigation';
 import type { NavigationPoint, QRCode } from '@baser/types';
 
 type Point = Pick<NavigationPoint, 'id' | 'type' | 'name_ar' | 'name_en' | 'is_active' | 'is_hazard' | 'building_id'>;
@@ -18,8 +19,7 @@ export function printableLabels(tags: Tag[], points: Point[], buildings: Set<str
 }
 
 export function locationBatch(labels: Label[], type: 'hall' | 'entrance') {
-  return labels.filter(({point}) => point.type === type &&
-    !/^(نقطة توجيه [0-9]+|الاتجاه (نحو اليمين|نحو اليسار|الى الامام)|انعطف (يميناً|يساراً))$/.test(point.name_ar.trim()));
+  return labels.filter(({point}) => point.type === type && !isWaypoint(point));
 }
 
 export function renderLabels(doc: Document, labels: Label[]) {

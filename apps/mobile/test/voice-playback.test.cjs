@@ -179,3 +179,20 @@ test('monitored walking speech selects a local Arabic voice and handles error, t
   const fourth=speak();c.abort();await fourth;assert.equal(timer,null);
   assert.equal(cancels,3);
 });
+
+test('replay and a matching old recording cannot speak internal waypoint numbers', async () => {
+  const key = 'route_step.example.instruction';
+  const text = 'انتبه عند نقطة توجيه 012 بعد 25 مترًا.';
+  const file = 'old-script-'+shared.scriptRevision(text)+'-00000000-0000-0000-0000-000000000000';
+  const {voice,events} = setup({clips:[row('a',key,file)]});
+  await voice.speak(text,'ar',key);
+  await voice.repeatLastInstruction();
+  await voice.speak('Turn at Waypoint 024 after 35 meters. Room 012.','en');
+  assert.equal(events.length,3);
+  assert.deepEqual(events[0],events[1]);
+  assert.equal(events[0][0],'tts');
+  assert.match(events[0][1],/انتبه.*كونفوشيوس.*25/);
+  assert.doesNotMatch(events[0][1],/012/);
+  assert.match(events[2][1],/Arts.*35 meters.*Room 012/);
+  assert.doesNotMatch(events[2][1],/024/);
+});

@@ -1,6 +1,6 @@
 import GpsWalk from '../src/components/GpsWalk';
 import { campusWeb } from '../src/lib/field-mode';
-import { guidanceAr, metersAr } from '@baser/navigation';
+import { guidanceAr, metersAr, isWaypoint } from '@baser/navigation';
 import React, { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, StyleSheet, TouchableOpacity, View } from 'react-native';
 import { AppText as Text } from '../src/components/Typography';
@@ -51,7 +51,7 @@ export default function DetailsScreen() {
       try {
         const points = await SupabaseService.getNavigationPoints();
         if (!current()) return;
-        const dest = points.find(p => p.id === pointId);
+        const dest = points.find(p => p.id === pointId && !isWaypoint(p));
         setPoint(dest ?? null);
         if (!dest) return unavailable(language === 'ar' ? 'الوجهة غير متاحة.' : 'Destination unavailable.');
         if (campusWeb) {
@@ -102,7 +102,7 @@ export default function DetailsScreen() {
     try {
       // Recheck availability immediately before starting; a route may have closed since preview.
       const points = await SupabaseService.getNavigationPoints();
-      const freshPoint = points.find(candidate => candidate.id === point.id);
+      const freshPoint = points.find(candidate => candidate.id === point.id && !isWaypoint(candidate));
       const fresh = (await SupabaseService.getRoutes(route.start_point_id, point.id)).find(candidate => candidate.id === route.id);
       const freshSteps = fresh ? await SupabaseService.getRouteSteps(fresh.id) : [];
       if (version !== requestVersion.current) return;

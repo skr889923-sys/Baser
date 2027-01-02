@@ -1,3 +1,4 @@
+import { publicPoint, publicRoute, publicStep } from '@baser/navigation';
 import { fieldReadOnly } from '../lib/field-mode';
 import { Building, NavigationPoint, Route, RouteStep, QRCode } from '@baser/types';
 import { supabase } from '../lib/supabase';
@@ -21,7 +22,7 @@ class SupabaseService {
     if (buildingId) query = query.eq('building_id', buildingId);
     const { data, error } = await query;
     if (error) throw error;
-    return (data || []).filter(inActiveBuilding);
+    return (data || []).filter(inActiveBuilding).map(publicPoint);
   }
 
   // The public reference layer only needs outdoor markers and restrictions.
@@ -59,13 +60,13 @@ class SupabaseService {
     const { data, error } = await supabase.from('routes').select('*').eq('status', 'active')
       .eq('start_point_id', startPointId).eq('end_point_id', endPointId);
     if (error) throw error;
-    return data || [];
+    return (data || []).map(publicRoute);
   }
 
   public async getRouteSteps(routeId: string): Promise<RouteStep[]> {
     const { data, error } = await supabase.from('route_steps').select('*').eq('route_id', routeId).order('step_order', { ascending: true });
     if (error) throw error;
-    return data || [];
+    return (data || []).map(publicStep);
   }
 
   public async getQRCode(pointId: string): Promise<QRCode | undefined> {
@@ -86,7 +87,7 @@ class SupabaseService {
   public async getNavigationPointById(pointId: string): Promise<NavigationPoint | undefined> {
     const { data, error } = await supabase.from('navigation_points').select(pointFields).eq('id', pointId).eq('is_active', true).maybeSingle();
     if (error) throw error;
-    return data && inActiveBuilding(data) ? data : undefined;
+    return data && inActiveBuilding(data) ? publicPoint(data) : undefined;
   }
 
   public async logQRScan(content: string): Promise<void> {

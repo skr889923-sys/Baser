@@ -5,7 +5,7 @@ const fs = require('node:fs');
 const vm = require('node:vm');
 const path = require('node:path');
 const ts = require('typescript');
-const context = {exports:{}};
+const context = {exports:{},require:()=>require('../../../.test-build/packages/navigation/src')};
 vm.runInNewContext(ts.transpileModule(fs.readFileSync(path.join(__dirname,'../src/lib/qr-print.ts'),'utf8'),{
   compilerOptions: {target: ts.ScriptTarget.ES2020, module:ts.ModuleKind.CommonJS},
 }).outputText, context);

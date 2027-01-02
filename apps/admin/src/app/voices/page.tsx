@@ -1,6 +1,6 @@
 'use client';
 
-import { guidanceAr, routeSummaryAr, searchText, recordingStatus, scriptRevision } from '@baser/navigation';
+import { publicPoint, publicRoute, publicStep, guidanceAr, routeSummaryAr, searchText, recordingStatus, scriptRevision } from '@baser/navigation';
 import { HelpTip } from '@/components/AdminHelp';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { AlertCircle, CheckCircle2, Mic, PlayCircle, RefreshCw, Search, Square, UserPlus } from 'lucide-react';
@@ -252,9 +252,9 @@ export default function VoicesPage() {
       const loadedCharacters = (chars || []) as VoiceCharacter[];
       setCharacters(loadedCharacters);
       setBuildings((bldgs || []) as Building[]);
-      setPoints((pts || []) as NavigationPoint[]);
-      setRoutes((rts || []) as Route[]);
-      setSteps((routeSteps || []) as RouteStep[]);
+      setPoints(((pts || []) as NavigationPoint[]).map(publicPoint));
+      setRoutes(((rts || []) as Route[]).map(publicRoute));
+      setSteps(((routeSteps || []) as RouteStep[]).map(publicStep));
 
       setActiveCharId(current => current && loadedCharacters.some(character => character.id === current)
         ? current : loadedCharacters[0]?.id || null);

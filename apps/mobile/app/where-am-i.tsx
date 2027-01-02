@@ -39,7 +39,7 @@ function describePoint(point: NavigationPoint, distance: number, language: 'ar' 
   const description = (ar ? point.description_ar : point.description_en)?.trim();
   const name = ar ? point.name_ar : point.name_en;
   return [
-    { key: 'where.location_template', text: ar ? 'أقرب نقطة مسجّلة هي' : 'The nearest recorded point is' },
+    { key: 'where.location_template', text: ar ? 'أقرب معلم مسجّل هو' : 'The nearest recorded landmark is' },
     { key: `point.${point.id}.name`, text: name },
     { text: ar ? `المسافة التقريبية ${metersAr(distance)}.` : `About ${distance} ${distance === 1 ? 'meter' : 'meters'} away.` },
     { key: `point.${point.id}.description`, text: description && description !== name ? description : '' },
@@ -80,7 +80,7 @@ export default function WhereAmIScreen() {
 
         if (!current) return;
         if (!point || point.latitude == null || point.longitude == null) {
-          const text = language === 'ar' ? 'تعذر تحديد أقرب نقطة ملاحية.' : 'Could not identify the nearest navigation point.';
+          const text = language === 'ar' ? 'تعذر تحديد أقرب معلم مسجّل.' : 'Could not identify the nearest recorded landmark.';
           setError(text);
           VoiceService.speak(text);
           return;
@@ -118,7 +118,7 @@ export default function WhereAmIScreen() {
       <View style={[styles.centerContainer, { backgroundColor: theme.background }]}>
         <ActivityIndicator size="large" color={theme.accent} />
         <Text style={[styles.loadingText, { color: theme.textMuted }]}>
-          {language === 'ar' ? 'جارٍ تحديد أقرب نقطة…' : 'Finding nearest point...'}
+          {language === 'ar' ? 'جارٍ تحديد أقرب معلم…' : 'Finding nearest landmark...'}
         </Text>
       </View>
     );
@@ -128,7 +128,7 @@ export default function WhereAmIScreen() {
     <ScreenShell highContrast={isHighContrast}>
       <HeroPanel
         theme={theme}
-        eyebrow={language === 'ar' ? 'أقرب نقطة مسجّلة' : 'Nearest recorded point'}
+        eyebrow={language === 'ar' ? 'أقرب معلم مسجّل' : 'Nearest recorded landmark'}
         title={nearestPoint ? (language === 'ar' ? nearestPoint.name_ar : nearestPoint.name_en) : (language === 'ar' ? 'لم يتم تحديد الموقع' : 'Location unavailable')}
         subtitle={
           nearestPoint

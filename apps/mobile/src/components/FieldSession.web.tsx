@@ -1,3 +1,4 @@
+import { isWaypoint } from '@baser/navigation';
 import React, { useState } from 'react';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { useNavigationStore } from '../store/useNavigationStore';
@@ -36,7 +37,7 @@ export default function FieldSession(){
     setCap({voice:supportsVoiceInput(),camera:!!navigator.mediaDevices?.getUserMedia,location:!!navigator.geolocation});
     let current=true;
     setCount(null);
-    SupabaseService.getNavigationPoints().then(points=>{if(current)setCount(points.length);})
+    SupabaseService.getNavigationPoints().then(points=>{if(current)setCount(points.filter(p => !isWaypoint(p)).length);})
       .catch(()=>{if(current)setCount(0);});
     const online=()=>retry(value=>value+1);
     const offline=()=>{ current=false; setCount(0); };
@@ -99,7 +100,7 @@ export default function FieldSession(){
         <p>{t('اختر وجهتك ثم «تحديد موقعي واستكشاف الخريطة» لسماع المنعطفات وإعادة الحساب تلقائيًا. جرّب المشي في الخارج مع مرافق مبصر وأبقِ الصفحة مفتوحة. الطوارئ والبلاغات متوقفة.','Choose a destination and explore the map for turns and automatic rerouting. Walk outdoors with a sighted companion and keep this page open. Emergency requests and reports are disabled.')}</p>
         <button className="cta" style={{width:'100%',marginBottom:12}} onClick={()=>{VoiceService.stop();router.push('/destination');}}>{t('اختر وجهة للمشي بالصوت وGPS','Choose a destination for a GPS voice walk')}</button>
         <div className="row"><button onClick={sound}>{t('اختبار الصوت','Test sound')}</button>
-        <strong role="status">{count===null?t('فحص الدليل…','Checking directory…'):count?t('الدليل متصل · '+count+' نقطة','Online · '+count+' points'):t('الدليل غير متاح','Directory unavailable')}</strong>
+        <strong role="status">{count===null?t('فحص الدليل…','Checking directory…'):count?t('الدليل متصل · '+count+' وجهة','Online · '+count+' destinations'):t('الدليل غير متاح','Directory unavailable')}</strong>
         {count===0&&<button onClick={()=>retry(attempt+1)}>{t('إعادة الفحص','Retry')}</button>}</div>
       </section>
       <nav aria-label={t('أدوات التجربة','Trial tools')} className="grid">

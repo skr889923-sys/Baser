@@ -1,7 +1,7 @@
 import { campusWeb } from '../src/lib/field-mode';
 import { VoiceCommands } from '../src/components/VoiceCommands';
 import { directoryKey } from '../src/services/voice-commands';
-import { guidanceAr, resultCount } from '@baser/navigation';
+import { guidanceAr, resultCount, isWaypoint } from '@baser/navigation';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { FlatList, StyleSheet, TextInput, TouchableOpacity, View } from 'react-native';
 import { AppText as Text } from '../src/components/Typography';
@@ -19,7 +19,7 @@ import {
   surfaceStyle,
 } from '../src/components/BlindInterface';
 
-type CategoryFilter = 'waypoints' | 'favorites' | 'all' | 'building' | 'restroom' | 'elevator' | 'ramp' | 'services';
+type CategoryFilter = 'favorites' | 'all' | 'building' | 'restroom' | 'elevator' | 'ramp' | 'services';
 
 const categories: Array<{ key: CategoryFilter; ar: string; en: string }> = [
   { key: 'all', ar: 'الكل', en: 'All' },
@@ -28,7 +28,6 @@ const categories: Array<{ key: CategoryFilter; ar: string; en: string }> = [
   { key: 'elevator', ar: 'المصاعد', en: 'Elevators' },
   { key: 'restroom', ar: 'دورات المياه', en: 'Restrooms' },
   { key: 'ramp', ar: 'المنحدرات', en: 'Ramps' },
-  { key: 'waypoints', ar: 'نقاط التوجيه', en: 'Waypoints' },
   { key: 'services', ar: 'الخدمات', en: 'Services' },
 ];
 
@@ -65,7 +64,7 @@ export default function DestinationScreen() {
     setError('');
     try {
       const data = await SupabaseService.getNavigationPoints();
-      if (version === request.current) setPoints(data);
+      if (version === request.current) setPoints(data.filter(point => !isWaypoint(point)));
     } catch (loadError) {
       if (version !== request.current) return;
       setPoints([]);
@@ -104,10 +103,8 @@ export default function DestinationScreen() {
   const filterPoints = (text: string, category: CategoryFilter) => {
     const query = directoryKey(text);
     return indexed.filter(({point,key}) => {
-      const waypoint = /^(نقطة توجيه [0-9]+|الاتجاه (نحو اليمين|نحو اليسار|الى الامام)|انعطف (يميناً|يساراً))$/.test(point.name_ar.trim());
-      if (waypoint !== (category === 'waypoints')) return false;
       const categoryMatch =
-        category === 'all' || category === 'waypoints' ||
+        category === 'all' ||
         (category === 'favorites' && favorites.includes(point.id)) ||
         (category === 'building' && Boolean(point.building_id)) ||
         (category === 'restroom' && point.type === 'restroom') ||
@@ -118,7 +115,7 @@ export default function DestinationScreen() {
       return categoryMatch && (query === '' || key.includes(query));
     }).sort((a,b)=>Number(b.names.includes(query))-Number(a.names.includes(query))).map(hit=>hit.point);
   };
-  const filteredPoints = useMemo(() => filterPoints(searchQuery, selectedCategory), [points, searchQuery, selectedCategory]);
+  const filteredPoints = useMemo(() => filterPoints(searchQuery, selectedCategory), [points, searchQuery, selectedCategory, favorites]);
   const countText = resultCount(filteredPoints.length, language);
   const ar = language === 'ar';
   const announceResults = (results: LocatedPoint[], index?: number) => {

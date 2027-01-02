@@ -1,5 +1,7 @@
 'use client';
 
+import { waypointFor, publicNames } from '@baser/navigation';
+import WaypointUpgrade from '@/components/WaypointUpgrade';
 import { HelpTip, HelpField } from '@/components/AdminHelp';
 import { pointHelp } from '@/lib/navigation-help';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
@@ -30,6 +32,7 @@ const flags: [keyof PointDraft, string][] = [
 ];
 
 export default function PointsPage() {
+  const [search, setSearch] = useState('');
   const [points, setPoints] = useState<PointRow[]>([]);
   const [buildings, setBuildings] = useState<Building[]>([]);
   const [floors, setFloors] = useState<Floor[]>([]);
@@ -150,6 +153,11 @@ export default function PointsPage() {
     finally { busy.current = false; setSaving(false); }
   };
 
+  const query = search.trim().toLowerCase().replace(/[٠-٩]/g, d => String(d.charCodeAt(0) - 1632));
+  const visiblePoints = points.filter(p => {
+    const names = publicNames(p);
+    return [names.name_ar, names.name_en, waypointFor(p.id)?.code].some(v => v?.toLowerCase().includes(query));
+  });
   return (
     <div className="p-4 md:p-8 max-w-7xl mx-auto w-full space-y-6">
       <div className="flex flex-wrap justify-between items-center gap-4">
@@ -166,6 +174,7 @@ export default function PointsPage() {
       {error && <p role="alert" className="bg-red-50 text-red-800 border border-red-200 rounded-lg p-3">{error}</p>}
       {message && <p role="status" className="bg-emerald-50 text-emerald-800 rounded-lg p-3">{message}</p>}
 
+      {!showForm && <WaypointUpgrade refresh={fetchData} />}
       {showForm && <form ref={editorRef} onSubmit={handleSave} className="bg-white p-6 rounded-2xl shadow-sm border border-slate-200">
         <h2 className="text-xl font-bold mb-6">{editing ? `تعديل النقطة: ${editing.name_ar}` : 'إضافة نقطة ملاحية'}</h2>
         <fieldset disabled={saving || loading || !editorReady} className="grid grid-cols-1 md:grid-cols-2 gap-5">
@@ -202,14 +211,19 @@ export default function PointsPage() {
             <option value="all">جميع المباني</option>{buildings.map(b => <option key={b.id} value={b.id}>{b.name_ar}</option>)}
           </select>
         </HelpField>
+        <label className="block p-4">البحث بالاسم أو رمز التوجيه
+          <input type="search" value={search} onChange={event => setSearch(event.target.value)} className={fieldClass} />
+        </label>
         <div className="overflow-x-auto">
           <table className="w-full text-right">
             <thead className="bg-white border-b border-slate-200 text-slate-500 font-medium text-sm"><tr><th className="p-4">الاسم والنوع</th><th className="p-4">المبنى</th><th className="p-4 w-1/3">الوصف الصوتي (عربي)</th><th className="p-4 text-center">الحالة <HelpTip title="حالة النقطة" text={pointHelp.is_active} /></th><th className="p-4 text-center">الإجراءات <HelpTip title="تعديل النقطة أو حذفها" text="استخدم القلم لتحرير بيانات النقطة. إذا كانت مرتبطة برمز أو مسار، راجع ارتباطاتها قبل الحذف أو عطّلها مؤقتًا." /></th></tr></thead>
             <tbody className="divide-y divide-slate-100">
               {loading ? <tr><td colSpan={5} className="p-8 text-center text-slate-500">جارٍ التحميل…</td></tr>
-                : points.length === 0 ? <tr><td colSpan={5} className="p-8 text-center text-slate-500">{error ? 'تعذر تأكيد بيانات القائمة.' : 'لا توجد نقاط مسجلة.'}</td></tr>
-                : points.map(point => <tr key={point.id} className="hover:bg-slate-50 transition-colors">
-                  <td className="p-4"><div className="font-bold text-slate-800">{point.name_ar}</div><div className="text-xs text-indigo-600 font-bold mt-1 px-2 py-0.5 bg-indigo-50 inline-block rounded-md">{pointTypes.find(([type]) => type === point.type)?.[1] || point.type}</div></td>
+                : visiblePoints.length === 0 ? <tr><td colSpan={5} className="p-8 text-center text-slate-500">{error ? 'تعذر تأكيد بيانات القائمة.' : 'لا توجد نقاط مسجلة.'}</td></tr>
+                : visiblePoints.map(point => <tr key={point.id} className="hover:bg-slate-50 transition-colors">
+                  <td className="p-4"><div className="font-bold text-slate-800">{publicNames(point).name_ar}</div>
+                    {waypointFor(point.id) && <span className="text-slate-500 text-xs me-2">رمز التوجيه <bdi>{waypointFor(point.id)?.code}</bdi></span>}
+                    <div className="text-xs text-indigo-600 font-bold mt-1 px-2 py-0.5 bg-indigo-50 inline-block rounded-md">{pointTypes.find(([type]) => type === point.type)?.[1] || point.type}</div></td>
                   <td className="p-4 text-slate-800">{point.building?.name_ar || (point.building_id ? 'اسم المبنى غير متاح' : 'دون مبنى')}</td>
                   <td className="p-4"><div className="flex items-start gap-2"><Volume2 className="w-4 h-4 text-slate-400 mt-1 shrink-0" /><p className="text-sm text-slate-600 line-clamp-2" title={point.audio_instruction_ar}>{point.audio_instruction_ar || 'لم يُحدّد التوجيه الصوتي'}</p></div></td>
                   <td className="p-4 text-center"><button disabled={saving || showForm} onClick={() => toggleActive(point)} aria-label={`${point.is_active ? 'تعطيل' : 'تفعيل'} ${point.name_ar}`} className={`px-3 py-1 text-xs font-bold rounded-full border disabled:opacity-50 ${point.is_active ? 'bg-green-50 text-green-700 border-green-200' : 'bg-slate-100 text-slate-500 border-slate-300'}`}>{point.is_active ? 'مُفعّل' : 'مُعطّل'}</button></td>

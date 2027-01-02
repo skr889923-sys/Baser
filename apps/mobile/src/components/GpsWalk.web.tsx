@@ -125,7 +125,7 @@ export default function GpsWalk({point}:{point:NavigationPoint}) {
       {!view && <p>{safety}</p>}
       {view && <section>
         {map && <strong>{phase==='ready'?t('معاينة خريطة الحرم','Campus map preview'):phase==='check'?t('تحقّق من الوصول','Check arrival'):map.stage==='entry'?t('إلى بداية الخريطة','To the map start'):map.stage==='route'?t('المتبقي على الخريطة','Mapped distance left'):map.stage==='verify'?t('تحقق من المسار','Checking route'):t('المسافة المباشرة','Direct distance')}</strong>}
-        {!map && target && <strong>{plan?.start ? t('النقطة ','Point ')+((index??0)+1)+' / '+plan.targets.length+' · '+(ar?target.ar:target.en) : t('المسافة فقط','Distance only')}</strong>}
+        {!map && target && <strong>{plan?.start ? (ar?target.ar:target.en) : t('المسافة فقط','Distance only')}</strong>}
         {meters!==undefined && <b>{Math.round(meters)} {t('متر تقريبًا','m approx.')}</b>}
         <p role="status" aria-live="off" style={{color:phase==='paused'||phase==='check'?theme.warning:theme.text}}>{view.message}</p>
         {!!map?.reroutes && <small>{t('مرات إعادة الحساب','Recalculations')} · {map.reroutes}</small>}
@@ -153,7 +153,7 @@ export default function GpsWalk({point}:{point:NavigationPoint}) {
       {view && <p>{safety}</p>}
       {plan?.start && <details>
         <summary>{t('نقاط المسار المسجّلة','Recorded route points')}</summary>
-        <ol>{[plan.start,...plan.targets].map((m,i)=><li key={i} aria-current={i===(index??-1)+1?'step':undefined}>{ar?m.ar:m.en}</li>)}</ol>
+        <ul>{[plan.start,...plan.targets].map((m,i)=><li key={i} aria-current={i===(index??-1)+1?'step':undefined}>{ar?m.ar:m.en}</li>)}</ul>
       </details>}
       <small>{t('يستخدم بصير الموقع على جهازك أثناء فتح الصفحة فقط. المسافة المرسومة لا تشمل الوصلات إلى المدخل. تأكد من سماع الصوت قبل الحركة. الطوارئ والبلاغات متوقفة.',
         'Baser uses your location on this device only while the page is open. Mapped distances exclude unmapped approaches. Verify audio before moving. Emergency calls and reports are disabled.')}</small>

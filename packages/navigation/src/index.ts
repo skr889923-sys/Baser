@@ -9,3 +9,4 @@ export * from './report-reference';
 export * from './gps-walk';
 export * from './campus-walk';
 export * from './campus-guidance';
+export * from './waypoints';
