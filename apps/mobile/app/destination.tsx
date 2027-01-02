@@ -1,6 +1,6 @@
 import { campusWeb } from '../src/lib/field-mode';
 import { VoiceCommands } from '../src/components/VoiceCommands';
-import { alternativeName, directoryKey, directoryRank } from '../src/services/voice-commands';
+import { alternativeName, directoryKey, directoryRank, recoverSpokenName } from '../src/services/voice-commands';
 import { guidanceAr, resultCount, isWaypoint } from '@baser/navigation';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { FlatList, StyleSheet, TextInput, TouchableOpacity, View } from 'react-native';
@@ -125,7 +125,12 @@ export default function DestinationScreen() {
   const ar = language === 'ar';
   const announceResults = (results: LocatedPoint[], index?: number) => {
     if (loading || error) return VoiceService.speak(error || (ar ? 'جارٍ تحميل الوجهات' : 'Loading destinations'), language);
-    if (!results.length) return VoiceService.speak(ar ? guidanceAr.noResults : 'No matching results.', language, 'destination.no_results');
+    if (!results.length) {
+      if (index !== undefined) return VoiceService.speak(ar
+        ? 'لم أجد وجهة بهذا الاسم. جرّب البحث بالصوت مرة أخرى وقل اسم المكان فقط.'
+        : 'No matching destination. Try voice search again and say just the place name.', language);
+      return VoiceService.speak(ar ? guidanceAr.noResults : 'No matching results.', language, 'destination.no_results');
+    }
     const point = index === undefined ? null : results[index];
     return VoiceService.speakParts([
       { text: resultCount(results.length, language) + '.' },
@@ -140,8 +145,9 @@ export default function DestinationScreen() {
       alternatives ??= voiceSearch.alternatives;
     }
     let results = filterPoints(query, 'all');
-    if (!results.length && alternatives?.length) {
-      const match = alternativeName(query, alternatives, indexed.map(hit=>hit.names));
+    if (!results.length && points.length) {
+      const match = recoverSpokenName(query, points.map(point => point.name_ar))
+        ?? (alternatives?.length ? alternativeName(query, alternatives, indexed.map(hit=>hit.names)) : undefined);
       if (match) {
         query = match;
         results = filterPoints(query, 'all');

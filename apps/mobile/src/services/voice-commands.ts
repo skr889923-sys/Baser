@@ -45,13 +45,32 @@ function resultCommand(text: string): VoiceCommand | undefined {
 
 const place = /^(?:(?:ال)?(?:كليه|جامعه|بوابه|مبني|قسم|اقسام|معهد|قاعه|مركز|مدرج|مسجد|مكتبه|مكتب|كافتيريا|موقف|بنك|كشك|ورش|وحده|اداره|مصعد|منحدر|دوره مياه|دورات المياه)|(?:faculty|college) of|main gate|room|building|library|elevator|restroom)(?: |$)/;
 const faculty = /^(?:(?:ال)?(?:هندسه|تربيه|اداب|علوم|صيدله|زراعه|تجاره|السن)|engineering|education)$/;
+const searchPrompt = /^(?:(?:ابحث|البحث) بالصوت|البحث الصوتي|جاري? الاستماع(?: اضغط للالغاء)?|voice search)(?: عن)?(?: |$)/;
 const searchPrefixes = [
   /^(?:ممكن )?(?:انا )?(?:اريد (?:الذهاب|ان اذهب)|اذهب|خذني|تخذني|وديني|ودني|توديني|وصلني|توصلني|روح|(?:ودي|ابي|ابغي|ابغا|عايز|عاوز|اريد|عايزه|عاوزه) اروح)(?: الي| ل)? /,
   /^(?:ممكن )?(?:انا )?(?:ابحث(?: لي)? عن|دور(?:ي)? (?:لي )?(?:علي|عن)|ت?دلني علي|(?:كيف|ازاي) (?:اقدر )?(?:اروح|اوصل)(?: الي| ل)?|(?:وين|فين|اين)(?: الاقي| القي| اجد| مكان| موقع| يوجد)?) /,
   /^(?:(?:can|could) you )?(?:go to|take me to|search for|find|navigate to|show me|i want to go to|how do i get to|where is|where['’]s) /,
 ];
 
-function searchCommand(raw: string, text: string, screen: VoiceContext): VoiceCommand {
+function withoutJoiningWaw(name: string) {
+  const rest = name.replace(/^و[\u064b-\u0652\u0670]* ?/, '');
+  if (rest === name) return name;
+  const noun = destinationText(rest);
+  return place.test(noun) || faculty.test(noun) ? rest : name;
+}
+
+function searchCommand(raw: string, screen: VoiceContext): VoiceCommand {
+  // Clean transcription marks only after command dispatch. A button label
+  // captured with the place must never turn the rest into an action.
+  raw = raw.replace(/[\u061c\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff]/g, '')
+    .replace(/[«»“”"…]/g, ' ').replace(/\s+/g, ' ').trim();
+  let text = destinationText(raw);
+  const prompt = text.match(searchPrompt);
+  if (prompt) {
+    raw = raw.split(' ').slice(prompt[0].trim().split(' ').length).join(' ');
+    text = destinationText(raw);
+    if (!text) return unknown;
+  }
   let prefix: RegExpMatchArray | null = null;
   for (const pattern of searchPrefixes) {
     prefix = text.match(pattern);
@@ -59,19 +78,20 @@ function searchCommand(raw: string, text: string, screen: VoiceContext): VoiceCo
   }
   if (!prefix) {
     // A short request like «أبي كلية الهندسة» still needs a place noun.
-    const wish = text.match(/^(?:انا )?(?:ابي|ابغي|ابغا|عايزه?|عاوزه?|اريد) /);
-    const noun = text.slice(wish?.[0].length ?? 0);
+    const wish = text.match(/^(?:انا )?(?:ابي|ابغي|ابغا|عايزه?|عاوزه?|اريد|ابحث) /);
+    const noun = withoutJoiningWaw(text.slice(wish?.[0].length ?? 0));
     if (place.test(noun) || faculty.test(noun)) prefix = wish;
-    else if (screen !== 'destination') return unknown;
+    else if (screen !== 'destination' && !prompt) return unknown;
   }
   let name = prefix ? raw.split(' ').slice(prefix[0].trim().split(' ').length).join(' ') : raw;
-  if (prefix) {
+  name = withoutJoiningWaw(name);
+  if (prefix || prompt) {
     const bare = name.replace(/^ل[\u064b-\u0652\u0670]*/, '');
     if (bare !== name && bare.startsWith('ل')) name = 'ا' + bare;
     else if (place.test(destinationText(bare))) name = bare;
   }
   const query = name.replace(/^the /i, '');
-  return query && query.length <= 90 ? { kind: 'search', query } : unknown;
+  return query.length <= 90 && directoryKey(query) ? { kind: 'search', query } : unknown;
 }
 
 export function parseCommand(input: string, screen: VoiceContext): VoiceCommand {
@@ -123,7 +143,7 @@ export function parseCommand(input: string, screen: VoiceContext): VoiceCommand 
       || /^are there (?:any )?stairs(?: on (?:the|my) route)?$/.test(text)) return { kind: 'stairs' };
     return unknown;
   }
-  return searchCommand(words, text, screen);
+  return searchCommand(words, screen);
 }
 
 // Speech engines commonly expand letters and numbers into words. Keep the
@@ -184,23 +204,56 @@ export function directoryRank(query:string, names:string[], details:string) {
     if (keys.some(identifiers)) return 0;
     return (' '+details+' ').includes(' '+query+' ') ? 1 : 0;
   }
+  // A clipped final syllable should still rank the faculty ahead of a
+  // kiosk or building containing its name.
+  if (keys.some(k=>k.startsWith(spoken) || k.startsWith('كليه '+spoken))) return 2.5;
   if (names.some(k=>k.includes(query))) return 2;
   return details.includes(query) ? 1 : 0;
 }
 
+const negation = /(?:^| )(?:لا|مش|مو|ما|غير|لست|مابغاش|مابي|مابغي|مابغا|ماابغي|ماابغا|ماابي|مافيش|no|not|never|don['’]?t)(?: |$)/;
+
+// Some recognizers split or repeat Arabic words across final segments.
+// Only repair a failed search if the entire phrase identifies one public
+// name. Never drop qualifiers, change identifiers or guess an action.
+export function recoverSpokenName(query: string, arabicNames: string[]) {
+  const key = directoryKey(query);
+  if (!/^[ء-ي ]+$/.test(key) || negation.test(key) || identifiers(spokenWords(key))) return;
+  const words = key.split(' ').filter((word, i, all) => word !== all[i - 1]);
+  const half = words.length / 2;
+  if (Number.isInteger(half) && words.slice(0, half).join(' ') === words.slice(half).join(' ')) {
+    words.length = half;
+  }
+  const phrase = words.join(' ').replace(/(^| )كو?ليت /g, '$1كليه ');
+  const compact = phrase.replace(/ /g, '');
+  const spoken = spokenWords(phrase);
+  const matches = arabicNames.filter(name => {
+    const candidate = directoryKey(name);
+    if (identifiers(spokenWords(candidate))) return false;
+    return candidate.replace(/ /g, '') === compact || spokenWords(candidate) === spoken;
+  });
+  return matches.length === 1 ? matches[0] : undefined;
+}
+
 // A secondary transcript may rescue only one complete, unambiguous name.
 // Never dispatch actions from it or switch a numbered point, side or letter.
-const negation = /(?:^| )(?:لا|مش|مو|ما|لست|مابغاش|مابي|مابغي|مابغا|ماابغي|ماابغا|ماابي|مافيش|no|not|never|don['’]?t)(?: |$)/;
 export function alternativeName(primary:string, alternatives:string[], names:string[][]) {
   const key = directoryKey(primary);
   if (!key || negation.test(key)) return;
-  const ids = identifiers(spokenWords(key));
+  const primaryWords = spokenWords(key);
+  const ids = identifiers(primaryWords);
+  const unit = primaryWords.match(place)?.[0].trim();
   let match: { index: number; query: string } | undefined;
   for (const transcript of alternatives) {
     const command = parseCommand(transcript,'destination');
     if (command.kind !== 'search') continue;
     const candidate = directoryKey(command.query);
-    if (!candidate || negation.test(candidate) || ids !== identifiers(spokenWords(candidate))) continue;
+    const words = spokenWords(candidate);
+    if (!candidate || negation.test(candidate) || ids !== identifiers(words)) continue;
+    // Do not shorten «كشك كلية التربية» or «كلية التربية الرياضية» to
+    // the college when the recognizer offers a less specific alternative.
+    if (/^[ء-ي]/.test(primaryWords) && /^[ء-ي]/.test(words) &&
+      (words.split(' ').length < primaryWords.split(' ').length || (unit && unit !== words.match(place)?.[0].trim()))) continue;
     const spoken = spokenKey(candidate);
     for (const [index, pair] of names.entries()) {
       if (!pair.some(name => spokenKey(name) === spoken)) continue;
