@@ -256,3 +256,24 @@ test('a spoken preposition does not hide campus services from search',()=>{
     assert.equal(parseCommand('وديني ل'+name,'home').query,name);
   }
 });
+
+test('search matches public sides even without saying "side", never the opposite location',()=>{
+  const {publicPoint}=require('../../../.test-build/packages/navigation/src');
+  const {directoryKey:key,directoryRank:rank,alternativeName}=service('voice-commands');
+  for(const [ar,en,phrases] of [
+    ['البوابة الرئيسية','Main Gate',['البوابة الرئيسية الغربية','البوابه الرئيسيه رقم اتنين','Main Gate west','Main gate point two']],
+    ['مبنى ب بكلية الآداب','Faculty of Arts, Building B',['مبنى ب كلية الآداب الشمالية الشرقية','مبنى باء بكلية الآداب النقطة الثانية']],
+    ['قسم النبات والميكروبيولوجيا بكلية العلوم','Botany and Microbiology, Faculty of Science',['قسم النبات والميكروبيولوجيا بكلية العلوم الجنوبية']],
+  ]){
+    const names=[1,2].map(n=>{
+      const p=publicPoint({name_ar:ar+' · نقطة '+n,name_en:en+' · Point '+n});
+      assert.doesNotMatch(p.name_ar,/نقطة|\d/);
+      return [key(p.name_ar),key(p.name_en)];
+    });
+    for(const phrase of phrases){
+      assert.ok(rank(key(phrase),names[1],'')>0,phrase);
+      assert.equal(rank(key(phrase),names[0],''),0,phrase);
+    }
+    assert.equal(alternativeName(phrases[0], [names[0][0]], names),undefined);
+  }
+});

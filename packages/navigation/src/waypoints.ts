@@ -26,6 +26,18 @@ const pairedPlaces = [
   ['قسم النبات والميكروبيولوجيا بكلية العلوم', 'Botany and Microbiology, Faculty of Science', 'الشمالية', 'الجنوبية', 'north', 'south'],
 ];
 
+// Input-only aliases for users who still say the previous directory names.
+export function pairedPlaceSearchTerms() {
+  return pairedPlaces.flatMap(([ar,en]) => [1,2].flatMap(n => {
+    const arabic = ar + ' · نقطة ' + n;
+    const english = en + ' · Point ' + n;
+    return [
+      { alias: arabic, name: guidanceText(arabic,'ar') },
+      { alias: english, name: guidanceText(english,'en') },
+    ];
+  }));
+}
+
 export function guidanceText(text: string, language: Language): string {
   if (!text) return text;
   const ar = language === 'ar';

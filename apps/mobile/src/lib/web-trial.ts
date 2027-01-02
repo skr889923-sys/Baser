@@ -1,7 +1,7 @@
 // No names, transcripts, images, identifiers, positions or device fingerprints.
 export const cases = [
   ['audio','الصوت والترحيب','اسمع عبارة الاختبار بالعربية بوضوح.','Welcome audio','Check the spoken welcome and volume.'],
-  ['search','البحث بالكتابة','اكتب «البوابه الرئيسيه». تحقق من تمييز النقطتين بالرقم.','Typed search','Search for Main Gate and check that both results are distinguishable.'],
+  ['search','البحث بالكتابة','اكتب «البوابه الرئيسيه». تحقق من تمييز الجهة الشرقية عن الغربية.','Typed search','Search for Main Gate and check that both results are distinguishable.'],
   ['voice','الأمر الصوتي','من الرئيسية اضغط «أمر صوتي» وقل «ابحث عن كلية التربية». تحقق من النطق والنتائج.','Voice command','On Home tap Voice command and say “Search for Education”. Check the spoken results.'],
   ['turns','الأوامر المتتابعة','من الرئيسية فعّل «أوامر متتابعة» وقل «ابحث عن البوابة الرئيسية». بعد كل رد انتظر الاستماع ثم قل «التالية»، «السابقة»، «أوقف الاستماع».','Follow-up commands','On Home choose Follow-up commands. Say “Search for Main Gate”, “Next”, “Previous”, then “Stop listening”. Wait for Listening before each command.'],
   ['privacy','إيقاف الميكروفون','أثناء الاستماع انتقل إلى تطبيق آخر ثم عُد. تأكد من توقف الجلسة دون استئناف تلقائي.','Microphone release','Switch apps while listening. Check that listening stops and stays off on return.'],

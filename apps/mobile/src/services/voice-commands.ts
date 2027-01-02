@@ -1,4 +1,4 @@
-import { searchText } from '@baser/navigation';
+import { pairedPlaceSearchTerms, searchText } from '@baser/navigation';
 
 export type VoiceContext = 'home' | 'destination' | 'navigation' | 'emergency' | 'walk';
 export type VoiceCommand =
@@ -88,7 +88,11 @@ export function directoryKey(value:string) {
 
 // Compare whole Arabic words without the optional article. Keep letters,
 // numbers and word order intact. A name outranks a mention in a description.
+const sideNames = new Map(pairedPlaceSearchTerms().map(({alias,name})=>[directoryKey(alias),directoryKey(name)]));
 function spokenKey(key:string) {
+  key = (sideNames.get(key) ?? key)
+    .replace(/ (?:ال)?جهه (?=(?:ال)?(?:شرقيه|غربيه|شماليه|جنوبيه)(?: |$))/g,' ')
+    .replace(/\b(east|west|north|south|southwest|northeast) side$/,'$1');
   return key.replace(/(^| )ال(?=[ء-ي]{3})/g,'$1').replace(/^faculty of /,'college of ');
 }
 export function directoryRank(query:string, names:string[], details:string) {
@@ -108,7 +112,7 @@ export function directoryRank(query:string, names:string[], details:string) {
 export function alternativeName(primary:string, alternatives:string[], names:string[][]) {
   const key = directoryKey(primary);
   if (!key || /(?:^| )(?:لا|مش|مو|ما|مابغاش|not|never|don['’]?t)(?: |$)/.test(key)) return;
-  const identifiers = (value:string) => value.match(/(?:\d+|(?:مبني|building) [a-zء-ي](?= |$))/g)?.join(' ') ?? '';
+  const identifiers = (value:string) => spokenKey(value).match(/(?:\d+|(?:مبني|building) [a-zء-ي](?= |$)|شرقيه|غربيه|شماليه|جنوبيه|\b(?:east|west|north|south|southwest|northeast)\b)/g)?.join(' ') ?? '';
   const matches = new Map<string,string>();
   for (const transcript of alternatives) {
     const command = parseCommand(transcript,'destination');
